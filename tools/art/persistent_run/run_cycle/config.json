@@ -1,0 +1,18 @@
+{
+  "frames": 16,
+  "duration": 0.84,
+  "cell": 128,
+  "origin": [
+    64,
+    112
+  ],
+  "thigh": 20.0,
+  "shin": 19.0,
+  "upper_arm": 13.0,
+  "forearm": 13.0,
+  "duty": 0.24,
+  "stride_pixels": 168.0,
+  "runtime_scale": 0.375,
+  "pelvis_height": 34.0,
+  "bob": 1.2
+}

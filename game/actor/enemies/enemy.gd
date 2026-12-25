@@ -1,9 +1,12 @@
 extends CharacterBody2D
 ## Dois oponentes com aviso, ataque único e navegação limitada por links autorados.
 signal died(enemy: Node)
+signal feedback(kind: String, position: Vector2)
 
 const HealthScript = preload("res://game/combat/health_component.gd")
 const PixelActor = preload("res://game/visuals/pixel_actor.gd")
+const ProjectileVolley = preload("res://game/combat/effects/projectile_volley.gd")
+const CombatFlash = preload("res://game/combat/effects/combat_flash.gd")
 enum State { APPROACH, TELEGRAPH, RECOVERY, STUNNED, DEAD }
 
 const RECRUIT_HEALTH: float = 55.0
@@ -25,6 +28,9 @@ const SCOUT_REACH: float = 38.0
 const SCOUT_HALF_ANGLE: float = 0.7
 
 @export_enum("recruit", "scout") var archetype: String = "recruit"
+@export var require_visible_engagement: bool = false
+@export var preferred_range_override: Vector2 = Vector2.ZERO
+var reduced_effects: bool = false
 @export var navigation_links: Array[Dictionary] = []
 var target: CharacterBody2D
 var is_dead: bool = false
@@ -42,9 +48,7 @@ var _facing: float = -1.0
 var _attack_direction: Vector2 = Vector2.LEFT
 var _attack_origin: Vector2 = Vector2.ZERO
 var _attack_resolved: bool = false
-var _tracer_start: Vector2 = Vector2.ZERO
-var _tracer_end: Vector2 = Vector2.ZERO
-var _tracer_remaining: float = 0.0
+var _shot_recoil_remaining: float = 0.0
 var _hit_flash: float = 0.0
 var _knockback: float = 0.0
 var _walk_cycle: float = 0.0
@@ -54,6 +58,9 @@ var _visual_speed: float = 0.0
 var _attack_pose_remaining: float = 0.0
 var _visual_state: int = -1
 var _visual_state_duration: float = 1.0
+var _animation_time: float = 0.0
+var _health_trail: float = RECRUIT_HEALTH
+var _health_hold: float = 0.0
 
 
 func _ready() -> void:
@@ -63,7 +70,16 @@ func _ready() -> void:
 	health.name = "Health"
 	health.max_health = SCOUT_HEALTH if archetype == "scout" else RECRUIT_HEALTH
 	health.depleted.connect(_die)
+	health.changed.connect(_health_changed)
 	add_child(health)
+
+
+func _health_changed(current: float, maximum: float) -> void:
+	if current < _health_trail:
+		_health_hold = 0.20
+	else:
+		_health_trail = minf(current, maximum)
+	queue_redraw()
 
 
 func configure(kind: String, victim: CharacterBody2D, assisted: bool = false) -> void:
@@ -77,17 +93,27 @@ func configure(kind: String, victim: CharacterBody2D, assisted: bool = false) ->
 	_visual_speed = 0.0
 	_attack_pose_remaining = 0.0
 	_visual_state = -1
+	_animation_time = 0.0
 	health.max_health = SCOUT_HEALTH if archetype == "scout" else RECRUIT_HEALTH
 	health.reset_health()
+	_health_trail = health.current_health
+	_health_hold = 0.0
 	queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
+	_animation_time += delta
+	_health_hold = maxf(0.0, _health_hold - delta)
+	if _health_hold <= 0.0:
+		_health_trail = move_toward(_health_trail, health.current_health, health.max_health * delta * 1.5)
+	if is_instance_valid(target):
+		var effects_setting: Variant = target.get("reduced_effects")
+		if effects_setting is bool: reduced_effects = effects_setting
 	_timer = maxf(0.0, _timer - delta)
 	_stun_immunity = maxf(0.0, _stun_immunity - delta)
 	_drop_remaining = maxf(0.0, _drop_remaining - delta)
 	_navigation_cooldown = maxf(0.0, _navigation_cooldown - delta)
-	_tracer_remaining = maxf(0.0, _tracer_remaining - delta)
+	_shot_recoil_remaining = maxf(0.0, _shot_recoil_remaining - delta)
 	_hit_flash = maxf(0.0, _hit_flash - delta)
 	set_collision_mask_value(5, _drop_remaining <= 0.0)
 	if is_dead:
@@ -125,7 +151,7 @@ func _physics_process(delta: float) -> void:
 		if absf(offset.x) > 2.0:
 			_facing = signf(offset.x)
 		var attack_range: float = 36.0 if archetype == "scout" else 350.0
-		if is_on_floor() and not _jump_active and offset.length() <= attack_range and _target_visible():
+		if is_on_floor() and not _jump_active and offset.length() <= attack_range and _target_visible() and _engagement_visible():
 			_start_attack()
 		else:
 			desired_speed = _navigate(offset)
@@ -188,8 +214,10 @@ func _animation_pose() -> Dictionary:
 		"kind": archetype, "state": body_state,
 		"cycle": cycle,
 		"facing": _facing, "aim": _attack_direction if aiming else Vector2(_facing, 0),
-		"recoil": clampf(_tracer_remaining / 0.10, 0.0, 1.0),
-		"flash": _hit_flash > 0.0, "phase": 1,
+		"recoil": clampf(_shot_recoil_remaining / 0.10, 0.0, 1.0),
+		"flash": _hit_flash > 0.0 and not reduced_effects, "phase": 1,
+		"animation_time": _animation_time, "movement_speed": _visual_speed,
+		"velocity": velocity, "sprint": false, "grounded": is_on_floor(),
 		"weapon": "blade" if archetype == "scout" else "pistol",
 		"action": action, "action_progress": clampf(progress, 0.0, 1.0),
 	}
@@ -199,8 +227,15 @@ func _target_alive() -> bool:
 	return is_instance_valid(target) and not target.is_queued_for_deletion() and not bool(target.get("is_dead"))
 
 
+func _weapon_geometry() -> Dictionary:
+	return PixelActor.weapon_geometry(_animation_pose())
+
+func _weapon_origin() -> Vector2:
+	return global_position + Vector2(_weapon_geometry().origin)
+
 func _muzzle() -> Vector2:
-	return global_position + Vector2(_facing * 8.0, -17.0)
+	var geometry: Dictionary = _weapon_geometry()
+	return global_position + Vector2(geometry.origin) + Vector2(geometry.direction) * float(geometry.length)
 
 
 func _target_center() -> Vector2:
@@ -217,11 +252,20 @@ func _target_visible() -> bool:
 	if not _target_alive():
 		return false
 	# Não permitir que o cano atravesse cobertura e inicie o raio do outro lado.
-	var muzzle_block: Dictionary = _ray(global_position + Vector2(0.0, -17.0), _muzzle())
+	var muzzle_block: Dictionary = _ray(_weapon_origin(), _muzzle())
 	if not muzzle_block.is_empty() and muzzle_block.get("collider") != target:
 		return false
 	var hit: Dictionary = _ray(_muzzle(), _target_center())
 	return hit.is_empty() or hit.get("collider") == target
+
+
+func _engagement_visible(offset: Vector2 = Vector2.ZERO) -> bool:
+	if not require_visible_engagement: return true
+	var camera: Camera2D = get_viewport().get_camera_2d()
+	if camera == null: return true
+	var size: Vector2 = get_viewport_rect().size / camera.zoom
+	var visible := Rect2(camera.get_screen_center_position() - size * 0.5, size).grow(-8.0)
+	return visible.encloses(Rect2(global_position + offset + Vector2(-12, -42), Vector2(24, 42)))
 
 
 func _start_attack() -> void:
@@ -230,10 +274,17 @@ func _start_attack() -> void:
 	_timer = SCOUT_WINDUP if archetype == "scout" else RECRUIT_WINDUP
 	if _assisted:
 		_timer *= ASSISTED_WINDUP_MULTIPLIER
-	_attack_origin = _muzzle()
-	_attack_direction = (_target_center() - _attack_origin).normalized()
-	if _attack_direction.is_zero_approx():
-		_attack_direction = Vector2(_facing, 0.0)
+	_attack_direction = (_target_center() - (global_position + Vector2(0.0, -18.0))).normalized()
+	if _attack_direction.is_zero_approx(): _attack_direction = Vector2(_facing, 0.0)
+	if archetype == "scout":
+		_attack_origin = global_position + Vector2(0.0, -12.0)
+		_attack_direction = (_target_center() - _attack_origin).normalized()
+	else:
+		# Resolver o pivô lateral sem depender da direção do ataque anterior.
+		for step: int in range(3):
+			_attack_origin = _muzzle()
+			var corrected: Vector2 = (_target_center() - _attack_origin).normalized()
+			if not corrected.is_zero_approx(): _attack_direction = corrected
 
 
 func _execute_attack() -> void:
@@ -249,17 +300,24 @@ func _execute_attack() -> void:
 		# A faixa de acerto coincide com o arco anunciado: sair pela lateral é contrajogo.
 		if offset.length() <= SCOUT_REACH and offset.normalized().dot(_attack_direction) >= cos(SCOUT_HALF_ANGLE) and _target_visible():
 			target.call("receive_damage", damage, Vector2(_facing * 130.0, -60.0), self)
-		_tracer_start = _muzzle()
-		_tracer_end = _tracer_start + _attack_direction * 30.0
 	else:
-		_tracer_start = _muzzle()
-		_tracer_end = _tracer_start + _attack_direction * 420.0
-		var hit: Dictionary = _ray(_tracer_start, _tracer_end)
-		if not hit.is_empty():
-			_tracer_end = hit["position"]
-			if hit.get("collider") == target:
-				target.call("receive_damage", damage, _attack_direction * 70.0, self)
-	_tracer_remaining = 0.10
+		var shoulder: Vector2 = _weapon_origin()
+		var blocked: Dictionary = _ray(shoulder, _muzzle())
+		if not blocked.is_empty() and blocked.get("collider") != target:
+			return
+		if get_tree().get_nodes_in_group("projectile_volleys").size() >= ProjectileVolley.MAX_GLOBAL_VOLLEYS:
+			return
+		var volley: Node2D = ProjectileVolley.new()
+		volley.configure(self, _muzzle(), _attack_direction, damage, ProjectileVolley.ENEMY_SPEED, 420.0, 1, 27, 70.0, reduced_effects, true)
+		get_parent().add_child(volley)
+		var flash: Node2D = CombatFlash.new()
+		flash.muzzle = _muzzle()
+		flash.muzzle_direction = _attack_direction
+		flash.reduced_effects = reduced_effects
+		flash.casing_floor_y = global_position.y
+		get_parent().add_child(flash)
+		feedback.emit("pistol", _muzzle())
+	_shot_recoil_remaining = 0.10
 
 
 func _reposition_speed() -> float:
@@ -273,8 +331,11 @@ func _reposition_speed() -> float:
 	if distance < 2.0:
 		return 0.0
 	_facing = signf(offset.x)
-	var direction: float = -_facing if distance < RECRUIT_PREFERRED_MIN else (_facing if distance > RECRUIT_PREFERRED_MAX else 0.0)
+	var preferred: Vector2 = preferred_range_override if preferred_range_override.x > 0.0 and preferred_range_override.y >= preferred_range_override.x else Vector2(RECRUIT_PREFERRED_MIN, RECRUIT_PREFERRED_MAX)
+	var direction: float = -_facing if distance < preferred.x else (_facing if distance > preferred.y else 0.0)
 	if direction == 0.0:
+		return 0.0
+	if require_visible_engagement and not _engagement_visible(Vector2(direction * RECRUIT_SPEED * 0.14, 0)):
 		return 0.0
 	var from: Vector2 = global_position + Vector2(direction * 16.0, -4.0)
 	var query := PhysicsRayQueryParameters2D.create(from, from + Vector2(0.0, 26.0), 25, [get_rid()])
@@ -376,22 +437,51 @@ func _die() -> void:
 	died.emit(self)
 
 
+func _health_bar_position() -> Vector2:
+	# Duas ameaças podem cruzar o mesmo espaço corporal. Empilhar os medidores
+	# por ID estável conserva ambos legíveis sem adicionar texto ao combate.
+	var row: int = 0
+	for other: Node in get_tree().get_nodes_in_group("enemies"):
+		if other == self or not other is Node2D or other.get_instance_id() >= get_instance_id(): continue
+		var offset: Vector2 = (other as Node2D).global_position - global_position
+		if absf(offset.x) < 22.0 and absf(offset.y) < 5.0: row += 1
+	return Vector2(-9.0, -38.5 - float(row) * 3.25)
+
+
+func _warning_distance() -> float:
+	var reach: float = 100.0 if require_visible_engagement else 180.0
+	var start: Vector2 = _muzzle()
+	var hit: Dictionary = _ray(start, start + _attack_direction * reach)
+	if not hit.is_empty():
+		reach = minf(reach, start.distance_to(hit.position))
+	return reach
+
+
 func _draw() -> void:
-	var outfit: Color = Color("ab7759") if archetype == "recruit" else Color("9684b8")
-	if _hit_flash > 0.0:
-		outfit = Color("f2dba1")
 	PixelActor.draw_actor(self, _animation_pose())
 	if is_dead:
 		return
-	if health.current_health < health.max_health:
-		draw_rect(Rect2(-12.0, -33.0, 24.0, 3.0), Color("16212b"))
-		draw_rect(Rect2(-12.0, -33.0, 24.0 * health.current_health / health.max_health, 3.0), outfit)
+	# Sempre presente, acima de cabelo/capacete, sem texto sobre o rosto.
+	var bar_at: Vector2 = _health_bar_position()
+	draw_rect(Rect2(bar_at - Vector2(0.5, 0.5), Vector2(19, 2.5)), Color("10171a"))
+	draw_rect(Rect2(bar_at, Vector2(18, 1.5)), Color("333b3b"))
+	draw_rect(Rect2(bar_at, Vector2(18.0 * _health_trail / health.max_health, 1.5)), Color("7f6351"))
+	draw_rect(Rect2(bar_at, Vector2(18.0 * health.current_health / health.max_health, 1.5)), Color("b49b75") if health.current_health / health.max_health > 0.35 else Color("bf6b57"))
 	if state == State.TELEGRAPH:
 		var shoulder: Vector2 = to_local(_muzzle())
+		var preparation: float = clampf(1.0 - _timer / _visual_state_duration, 0.0, 1.0)
+		# Três marcas enchem em ordem; anunciam proximidade do ataque sem piscar.
+		for mark: int in range(3):
+			var ready: bool = preparation >= float(mark + 1) / 4.0
+			draw_rect(Rect2(bar_at + Vector2(float(mark) * 2.0, -2.0), Vector2(1.0, 0.75)), Color("ffd38a") if ready else Color("685240"))
 		if archetype == "recruit":
-			draw_line(shoulder, shoulder + _attack_direction * 420.0, Color(1.0, 0.54, 0.3, 0.6), 1.0)
+			# Pontos de aviso são distintos da bala compacta que realmente se desloca.
+			var warning_length: float = _warning_distance()
+			for step: int in range(0, int(warning_length), 8):
+				var dot: Vector2 = shoulder + _attack_direction * float(step)
+				draw_rect(Rect2(dot, Vector2(1.0, 0.5)), Color(0.96, 0.57, 0.32, 0.35 + preparation * 0.25))
 		else:
 			draw_arc(Vector2(0.0, -12.0), SCOUT_REACH, _attack_direction.angle() - SCOUT_HALF_ANGLE, _attack_direction.angle() + SCOUT_HALF_ANGLE, 12, Color("ffc66c"), 2.0)
-		draw_string(ThemeDB.fallback_font, Vector2(-3.0, -38.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 16, Color("ffd38a"))
-	if _tracer_remaining > 0.0:
-		draw_line(to_local(_tracer_start), to_local(_tracer_end), Color("ffe5ad"), 2.0)
+		draw_string(ThemeDB.fallback_font, bar_at + Vector2(7.0, -3.5), "!", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 8, Color("ffd38a"))
+	if archetype == "scout" and _shot_recoil_remaining > 0.0:
+		draw_arc(Vector2(0,-12), 24.0, _attack_direction.angle() - 0.35, _attack_direction.angle() + 0.35, 5, Color("b8b7a3"), 0.5)

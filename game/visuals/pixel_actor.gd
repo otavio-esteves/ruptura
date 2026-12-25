@@ -3,6 +3,8 @@ extends RefCounted
 ## The logical frame, foot pivot, independently aimed gun and all gameplay positions are unchanged.
 static var _textures: Dictionary = {}
 const ReferenceHero = preload("res://game/visuals/reference_hero.gd")
+const NativePose = preload("res://game/visuals/native_actor_pose.gd")
+const Motion = preload("res://game/visuals/secondary_motion.gd")
 const ROOT: String = "res://assets/art/actors/"
 const DENSITY: int = 2
 const ARM_COLORS: Dictionary = {"spectre": Color("2c2933"), "recruit": Color("4f5748"), "scout": Color("66504d"), "chacal": Color("66505d")}
@@ -21,12 +23,8 @@ static func draw_actor(canvas: CanvasItem, pose: Dictionary) -> void:
 	var facing: float = -1.0 if float(pose.get("facing", 1.0)) < 0.0 else 1.0
 	var action: String = str(pose.get("action", "neutral"))
 	var action_progress: float = clampf(float(pose.get("action_progress", 0.0)), 0.0, 1.0)
-	var frame: int = _frame(state, cycle, bool(pose.get("crouch_moving", false)))
+	var frame: int = _pose_frame(pose)
 	var reloading: bool = action == "reload" and not state in ["dead", "dodge", "hurt"]
-	if reloading and state == "idle": frame = 29 + mini(2, int(action_progress * 3.0))
-	if action == "windup" and state == "idle": frame = 20
-	elif action == "recovery" and state == "idle": frame = 21
-	elif large and action == "attack" and state == "run": frame = 23
 	var frame_size := Vector2i(48, 48) if large else Vector2i(32, 40)
 	var origin := Vector2i(24, 44) if large else Vector2i(16, 36)
 	var source_size: Vector2i = frame_size * DENSITY
@@ -37,28 +35,22 @@ static func draw_actor(canvas: CanvasItem, pose: Dictionary) -> void:
 		canvas.draw_colored_polygon(PackedVector2Array([Vector2(-8 if not large else -12, 0.5), Vector2(-5 if not large else -8, -0.5), Vector2(6 if not large else 10, -0.5), Vector2(9 if not large else 13, 0.5), Vector2(5 if not large else 8, 1.5), Vector2(-4 if not large else -7, 1.5)]), Color(0.025, 0.02, 0.03, 0.38))
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2(facing, 1.0))
 	canvas.draw_texture_rect_region(_texture(atlas_name), Rect2(-Vector2(origin), Vector2(frame_size)), Rect2(Vector2(Vector2i(frame % 8, frame / 8) * source_size), Vector2(source_size)), tint)
+	var motion: Dictionary = Motion.sample(canvas, pose)
+	if state != "dead" and ResourceLoader.exists(ROOT + atlas_name + "-hair.png"):
+		var joints: Dictionary = NativePose.describe(atlas_name, frame)
+		var head: Vector2 = joints.head
+		var corner: Vector2 = head + Vector2(-14, -6)
+		var hair_source := Rect2(Vector2(Vector2i(frame % 8, frame / 8) * source_size) + Vector2(origin * DENSITY) + corner, Vector2(31, 25))
+		Motion.draw_flexible(canvas, _texture(atlas_name + "-hair"), hair_source, corner * 0.5, 0.5,
+			float(motion.hair) * (0.16 if kind == "recruit" else 0.45), float(motion.hair_y) * 0.45, true, tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 	if state == "dead": return
-	var shoulder := Vector2(0, -24 if large else -18)
-	if state == "crouch": shoulder.y = -10 if not large else -15
-	if state == "dodge": shoulder.y = -11 if not large else -22
-	if pose.has("shoulder"): shoulder = pose.shoulder
-	var aim: Vector2 = pose.get("aim", Vector2(facing, 0))
-	if aim.length_squared() < 0.001: aim = Vector2(facing, 0)
-	aim = aim.normalized()
+	var geometry: Dictionary = weapon_geometry(pose)
+	var shoulder: Vector2 = geometry.shoulder
+	var aim: Vector2 = geometry.direction
+	var hand_origin: Vector2 = geometry.grip
 	var weapon: String = str(pose.get("weapon", "pistol"))
 	if not weapon in ["pistol", "shotgun", "blade"]: weapon = "pistol"
-	if weapon == "blade":
-		if action == "neutral": aim = Vector2(facing, -0.7).normalized()
-		elif action == "windup": aim = aim.rotated(-facing * lerpf(0.9, 0.5, action_progress))
-		elif action == "attack": aim = aim.rotated(facing * lerpf(-0.5, 0.4, action_progress))
-	var reload_blend: float = 0.0
-	if reloading:
-		reload_blend = smoothstep(0.0, 0.18, action_progress) * (1.0 - smoothstep(0.80, 1.0, action_progress))
-		var inspection_aim := Vector2(facing * (0.82 if weapon == "shotgun" else 0.60), -0.80).normalized()
-		aim = aim.slerp(inspection_aim, reload_blend).normalized()
-	var recoil: float = clampf(float(pose.get("recoil", 0.0)), 0.0, 1.0)
-	var hand_origin: Vector2 = _snap(shoulder - aim * roundf(recoil * 2.0) + Vector2(facing * 0.75, 0.5) * reload_blend)
 	var sleeve: Color = ARM_COLORS[kind]
 	var shade: Color = ARM_SHADE[kind]
 	var edge: Color = ARM_EDGE[kind]
@@ -73,7 +65,7 @@ static func draw_actor(canvas: CanvasItem, pose: Dictionary) -> void:
 		root_x = [0.5, 4.5, 4.5, -1.5][mini(3, frame - 22)]
 		support_root_x = [0.0, 3.0, 3.0, -2.0][mini(3, frame - 22)]
 		support_start_y = -1.5
-	var gait: float = sin(cycle * TAU) * 0.5 if state == "run" else 0.0
+	var gait: float = float(motion.elbow) * 0.32 if state == "run" else float(motion.elbow) * 0.12
 	var elbow: Vector2 = _snap(hand_origin + aim * 2.0 + Vector2(-facing * 0.5, 3.0 + gait))
 	var wrist: Vector2 = _snap(hand_origin + aim * 6.0)
 	if weapon != "blade":
@@ -115,7 +107,10 @@ static func draw_actor(canvas: CanvasItem, pose: Dictionary) -> void:
 		canvas.draw_rect(Rect2(_snap(elbow + Vector2(facing * 0.5, -0.5)), Vector2(0.5, 0.5)), Color("8c7467"))
 	var direction: int = posmod(roundi(aim.angle() * 32.0 / TAU), 32)
 	var weapon_region := Rect2(Vector2(Vector2i(direction % 8, direction / 8) * 96), Vector2(96, 96))
-	canvas.draw_texture_rect_region(_texture(weapon), Rect2(hand_origin - Vector2(24, 24), Vector2(48, 48)), weapon_region, tint)
+	# The residual angle keeps continuous aiming and physical bullet origins coherent.
+	canvas.draw_set_transform(hand_origin, aim.angle() - direction * TAU / 32.0)
+	canvas.draw_texture_rect_region(_texture(weapon), Rect2(-Vector2(24, 24), Vector2(48, 48)), weapon_region, tint)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 static func _draw_reload_item(canvas: CanvasItem, hand: Vector2, down: Vector2, weapon: String) -> void:
 	var side := Vector2(-down.y, down.x)
@@ -141,6 +136,20 @@ static func _texture(name: String) -> Texture2D:
 	if not _textures.has(name): _textures[name] = load(ROOT + name + ".png")
 	return _textures[name] as Texture2D
 
+static func _pose_frame(pose: Dictionary) -> int:
+	var state: String = str(pose.get("state", "idle"))
+	var cycle: float = clampf(float(pose.get("cycle", 0.0)), 0.0, 0.9999)
+	var frame: int = _frame(state, cycle, bool(pose.get("crouch_moving", false)))
+	var kind: String = str(pose.get("kind", "recruit"))
+	if state == "run" and not bool(pose.get("sprint", false)) and float(pose.get("movement_speed", 150.0)) < 125.0:
+		if ResourceLoader.exists(ROOT + kind + "-hair.png"): frame = 32 + mini(7, int(cycle * 8.0))
+	var action: String = str(pose.get("action", "neutral"))
+	if action == "reload" and state == "idle": frame = 29 + mini(2, int(float(pose.get("action_progress", 0.0)) * 3.0))
+	if action == "windup" and state == "idle": frame = 20
+	elif action == "recovery" and state == "idle": frame = 21
+	elif kind == "chacal" and action == "attack" and state == "run": frame = 23
+	return frame
+
 static func _frame(state: String, cycle: float, crouch_moving: bool) -> int:
 	match state:
 		"run": return 4 + mini(7, int(cycle * 8))
@@ -157,6 +166,55 @@ static func _frame(state: String, cycle: float, crouch_moving: bool) -> int:
 static func _pixel_line(canvas: CanvasItem, from: Vector2, to: Vector2, color: Color, width: float) -> void:
 	var steps: int = maxi(1, roundi(maxf(absf(to.x - from.x), absf(to.y - from.y)) * 2.0))
 	var offset: Vector2 = Vector2.ONE * floorf(width) * 0.5
-	for step: int in range(steps + 1):
+	if color.a < 1.0:
+		# Translucent overlapping squares must retain their original blending.
+		for step: int in range(steps + 1):
+			var point: Vector2 = _snap(from.lerp(to, float(step) / steps))
+			canvas.draw_rect(Rect2(point - offset, Vector2(width, width)), color)
+		return
+	var span := Rect2(_snap(from) - offset, Vector2(width, width))
+	for step: int in range(1, steps + 1):
 		var point: Vector2 = _snap(from.lerp(to, float(step) / steps))
-		canvas.draw_rect(Rect2(point - offset, Vector2(width, width)), color)
+		var sample := Rect2(point - offset, Vector2(width, width))
+		# Merge only rectangular unions. Diagonal corners and all source snap
+		# positions remain intact, and draw_rect keeps Compatibility batching.
+		var same_row: bool = sample.position.y == span.position.y and sample.size.y == span.size.y
+		var same_column: bool = sample.position.x == span.position.x and sample.size.x == span.size.x
+		if same_row and sample.position.x <= span.end.x and sample.end.x >= span.position.x:
+			span = span.merge(sample)
+		elif same_column and sample.position.y <= span.end.y and sample.end.y >= span.position.y:
+			span = span.merge(sample)
+		else:
+			canvas.draw_rect(span, color)
+			span = sample
+	canvas.draw_rect(span, color)
+
+static func weapon_geometry(pose: Dictionary) -> Dictionary:
+	if str(pose.get("kind", "spectre")) == "spectre":
+		return ReferenceHero.weapon_geometry(pose)
+	var kind: String = str(pose.get("kind", "recruit"))
+	var large: bool = kind == "chacal"
+	var state: String = str(pose.get("state", "idle"))
+	var facing: float = -1.0 if float(pose.get("facing", 1.0)) < 0.0 else 1.0
+	var joints: Dictionary = NativePose.describe(kind, _pose_frame(pose))
+	var shoulder: Vector2 = joints.shoulder * 0.5
+	shoulder.x *= facing
+	if pose.has("shoulder"): shoulder = pose.shoulder
+	var direction: Vector2 = pose.get("aim", Vector2(facing, 0))
+	if direction.length_squared() < 0.001: direction = Vector2(facing, 0)
+	direction = direction.normalized()
+	var action: String = str(pose.get("action", "neutral"))
+	var progress: float = clampf(float(pose.get("action_progress", 0.0)), 0.0, 1.0)
+	var weapon: String = str(pose.get("weapon", "pistol"))
+	if weapon == "blade":
+		if action == "neutral": direction = Vector2(facing, -0.7).normalized()
+		elif action == "windup": direction = direction.rotated(-facing * lerpf(0.9, 0.5, progress))
+		elif action == "attack": direction = direction.rotated(facing * lerpf(-0.5, 0.4, progress))
+	var reload_blend: float = 0.0
+	if action == "reload" and not state in ["dead", "dodge", "hurt"]:
+		reload_blend = smoothstep(0.0, 0.18, progress) * (1.0 - smoothstep(0.80, 1.0, progress))
+		direction = direction.slerp(Vector2(facing * (0.82 if weapon == "shotgun" else 0.60), -0.80).normalized(), reload_blend).normalized()
+	var recoil: float = clampf(float(pose.get("recoil", 0.0)), 0.0, 1.0)
+	var origin: Vector2 = _snap(shoulder - direction * roundf(recoil * 2.0) + Vector2(facing * 0.75, 0.5) * reload_blend)
+	var bore: Vector2 = origin + Vector2(-direction.y, direction.x) * facing * (-1.5 if weapon != "blade" else 0.0)
+	return {"origin": bore, "grip": origin, "shoulder": shoulder, "direction": direction, "length": 22.5 if weapon == "shotgun" else (20.0 if weapon == "blade" else 20.5)}

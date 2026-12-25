@@ -6,14 +6,23 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GODOT = "/home/otavio/Downloads/Apps/Godot_v4.7.2-stable_linux.x86_64"
 
 
 def run(command, timeout=120):
-    result = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, check=False, timeout=timeout)
+    # Even the initial --auto-arena check writes a probe through main.gd.
+    # Isolate every runtime check, including tests that instantiate Main,
+    # while keeping editor/export template discovery on the normal profile.
+    with tempfile.TemporaryDirectory(prefix="ruptura-validation-") as profile:
+        environment = os.environ.copy()
+        if "--script" in command or "--quit-after" in command:
+            environment["XDG_DATA_HOME"] = profile
+        result = subprocess.run(command, cwd=ROOT, env=environment, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                check=False, timeout=timeout)
     print(result.stdout, end="", flush=True)
     if result.returncode or re.search(r"(?:SCRIPT ERROR:|ERROR:|Parse Error:)", result.stdout):
         raise SystemExit(result.returncode or 1)
@@ -43,8 +52,9 @@ def main():
             run(command + ["--quit-after", "120", "--", "--auto-arena"])
             run(command + ["--script", "res://tests/player_smoke.gd"])
             run(command + ["--script", "res://tests/main_smoke.gd"])
-            for test in ("weapons", "enemies", "props", "save", "player_combat", "navigation", "encounter", "mission_save", "sectors", "boss", "aim_assist", "mission_flow", "controller_aim", "difficulty", "corridor"):
+            for test in ("weapons", "enemies", "props", "save", "player_combat", "navigation", "encounter", "mission_save", "sectors", "boss", "aim_assist", "mission_flow", "controller_aim", "difficulty", "corridor", "projectiles", "vitals", "animation"):
                 run(command + ["--script", f"res://tests/{test}_smoke.gd"])
+            run(command + ["--script", "res://tools/validation/check_run_flow.gd"])
         elif args.action == "export-linux":
             # The engine reports absent/mismatched templates; never download implicitly.
             args.output.parent.mkdir(parents=True, exist_ok=True)

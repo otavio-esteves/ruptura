@@ -69,7 +69,7 @@ class Board extends Node2D:
 			{"x": 1122.0, "name": "RECRUTA / APOIO"}, {"x": 1454.0, "name": "CHACAL / APOIO"}]:
 			_label(Vector2(definition.x, 960), definition.name, 16)
 		draw_line(Vector2(54, 927), Vector2(1746, 927), Color("52606b"), 1.0)
-		_label(Vector2(24, 1010), "0.4.3: poses horizontais usam recortes literais; os ângulos ausentes articulam camadas da mesma folha.", 18, INK)
+		_label(Vector2(24, 1010), "0.4.4: corpo, braços, cabelo e gravata usam camadas adaptadas; recortes literais ficam separados no atlas.", 18, INK)
 		_label(Vector2(24, 1044), "Observar nariz/mandíbula/cabelo, ombros/antebraços, paletó/gravata, joelhos, mãos e apoio dos pés.", 18, INK)
 		_label(Vector2(24, 1078), "Corrida e esquiva exigem vídeo: esta prancha não revela escorregamento, timing, transições ou leitura sob pressão.", 18, INK)
 		_label(Vector2(24, 1130), "Fontes: references/ · reports/corridor-review/ · renderer real de game/visuals/pixel_actor.gd", 17, INK)

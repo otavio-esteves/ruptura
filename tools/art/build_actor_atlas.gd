@@ -16,14 +16,21 @@ func _initialize() -> void:
 
 func _build_body(kind: String) -> void:
 	var frame_size := Vector2i(96, 96) if kind.begins_with("chacal") else Vector2i(64, 80)
-	var sheet := Image.create(frame_size.x * 8, frame_size.y * 4, false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(frame_size.x * 8, frame_size.y * 5, false, Image.FORMAT_RGBA8)
+	var hair_sheet := Image.create(frame_size.x * 8, frame_size.y * 5, false, Image.FORMAT_RGBA8)
 	sheet.fill(Color.TRANSPARENT)
-	for index: int in range(32):
+	hair_sheet.fill(Color.TRANSPARENT)
+	for index: int in range(40):
 		var frame := Image.create(frame_size.x, frame_size.y, false, Image.FORMAT_RGBA8)
+		var hair := Image.create(frame_size.x, frame_size.y, false, Image.FORMAT_RGBA8)
 		frame.fill(Color.TRANSPARENT)
-		Recipe.draw_body(frame, kind, index)
-		sheet.blit_rect(frame, Rect2i(Vector2i.ZERO, frame_size), Vector2i(index % 8, index / 8) * frame_size)
+		hair.fill(Color.TRANSPARENT)
+		Recipe.draw_body_layers(frame, hair, kind, index)
+		var at := Vector2i(index % 8, index / 8) * frame_size
+		sheet.blit_rect(frame, Rect2i(Vector2i.ZERO, frame_size), at)
+		hair_sheet.blit_rect(hair, Rect2i(Vector2i.ZERO, frame_size), at)
 	assert(sheet.save_png(OUT + kind + ".png") == OK, "Cannot write actor atlas")
+	assert(hair_sheet.save_png(OUT + kind + "-hair.png") == OK, "Cannot write actor hair atlas")
 
 func _build_weapon(weapon: String) -> void:
 	const FRAME: int = 96

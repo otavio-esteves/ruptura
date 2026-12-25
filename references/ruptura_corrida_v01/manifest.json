@@ -1,0 +1,164 @@
+{
+  "name": "Ruptura / protagonista - corrida armada",
+  "status": "v0.1 reconstruida a partir dos quadros enviados; requer revisão manual de acabamento",
+  "frames": 8,
+  "fps": 12.5,
+  "frame_size": [
+    256,
+    256
+  ],
+  "columns": 4,
+  "rows": 2,
+  "direction": "right",
+  "anchor": {
+    "type": "top_left_cell",
+    "head_approx": [
+      153,
+      71
+    ]
+  },
+  "format": "RGBA PNG",
+  "godot": {
+    "texture_filter": "Nearest",
+    "loop": true,
+    "fps": 12.5
+  },
+  "items": [
+    {
+      "index": 0,
+      "file": "frames/corrida_armada_00.png",
+      "source_head_center": [
+        128,
+        61
+      ],
+      "normalization_offset": [
+        2,
+        2
+      ],
+      "position": [
+        25,
+        10
+      ],
+      "duration_ms": 80
+    },
+    {
+      "index": 1,
+      "file": "frames/corrida_armada_01.png",
+      "source_head_center": [
+        145,
+        67
+      ],
+      "normalization_offset": [
+        -15,
+        -4
+      ],
+      "position": [
+        8,
+        4
+      ],
+      "duration_ms": 80
+    },
+    {
+      "index": 2,
+      "file": "frames/corrida_armada_02.png",
+      "source_head_center": [
+        125,
+        65
+      ],
+      "normalization_offset": [
+        5,
+        -2
+      ],
+      "position": [
+        28,
+        6
+      ],
+      "duration_ms": 80
+    },
+    {
+      "index": 3,
+      "file": "frames/corrida_armada_03.png",
+      "source_head_center": [
+        131,
+        62
+      ],
+      "normalization_offset": [
+        -1,
+        1
+      ],
+      "position": [
+        22,
+        9
+      ],
+      "duration_ms": 80
+    },
+    {
+      "index": 4,
+      "file": "frames/corrida_armada_04.png",
+      "source_head_center": [
+        128,
+        63
+      ],
+      "normalization_offset": [
+        2,
+        0
+      ],
+      "position": [
+        25,
+        8
+      ],
+      "duration_ms": 80
+    },
+    {
+      "index": 5,
+      "file": "frames/corrida_armada_05.png",
+      "source_head_center": [
+        124,
+        62
+      ],
+      "normalization_offset": [
+        6,
+        1
+      ],
+      "position": [
+        29,
+        9
+      ],
+      "duration_ms": 80
+    },
+    {
+      "index": 6,
+      "file": "frames/corrida_armada_06.png",
+      "source_head_center": [
+        132,
+        65
+      ],
+      "normalization_offset": [
+        -2,
+        -2
+      ],
+      "position": [
+        21,
+        6
+      ],
+      "duration_ms": 80
+    },
+    {
+      "index": 7,
+      "file": "frames/corrida_armada_07.png",
+      "source_head_center": [
+        133,
+        63
+      ],
+      "normalization_offset": [
+        -3,
+        0
+      ],
+      "position": [
+        20,
+        8
+      ],
+      "duration_ms": 80
+    }
+  ]
+}

@@ -112,3 +112,60 @@ Em27/10/2026, suíte completa com834verificações e exportação Linux passaram
 ## Corredor0.4.3 — verificação técnica
 
 Suíte final:857verificações aprovadas sem erros/avisos. Novo pacote abriu o corredor por180quadros na Intel HD4400, fora do projeto e com perfil temporário, sem gravar saves da missão/laboratório. Câmera16/3 e assets em3/16 produzem pixels1:1 em1280×720. A captura offline de160quadros a12FPS usa tempo fixo e grava PNGs lentamente; não é benchmark. Não foram aprovadas metas de desempenho para essa apresentação. Hash e limites em [BUILD_0_4_3](BUILD_0_4_3.md).
+
+## Corredor0.4.4 — revisão integrada28/10/2026
+
+Suíte central:20scripts,1.040linhas PASS e asserções de animação, sem falhas. Avisos de leitura PNG da fixture foram corrigidos e ela reexecutada limpa. Linux exportado e aberto fora do projeto por180quadros, em perfil temporário e áudio Dummy; nenhum save de missão/laboratório escrito.
+
+Carga curta em1280×720, Compatibility, AMD Radeon R7 M260 (radeonsi, iceland, ACO, DRM 3.61, 6.12.113+deb13-amd64). Dois inimigos ativos, movimento, tiros e recarga; imunidade apenas na fixture. Janela de12s após2s de aquecimento, sem remover stutters.
+
+| Limite | Frames | FPS médio | p95 | p99 | Máximo |
+|---|---:|---:|---:|---:|---:|
+|60FPS|707|58.85|18.51ms|31.01ms|53.94ms|
+|30FPS|361|30.01|35.92ms|38.75ms|40.49ms|
+
+Dados e metadados em `reports/corridor-combat{,-30}.csv` e resumos JSON correspondentes. A medição curta não aprova benchmark prolongado, gamepad físico, áudio audível ou diversão. Hash e detalhes do pacote em `builds/linux/BUILD_INFO.json`.
+
+## Locomoção0.4.5 — 28/10/2026
+
+Ciclos de corpo inteiro são rasterizados na autoria em atlas2048×3072; amostras de juntas são cacheadas no runtime. Suíte20scripts/1.040linhas PASS e regressão direcionada passaram sem diagnósticos. Gravações do controlador real a30/60FPS verificaram deslocamento, sprint, recuo, parada e recarga em movimento.
+
+| Limite | Frames | FPS médio | p95 | p99 | Máximo |
+|---|---:|---:|---:|---:|---:|
+|60FPS|717|59.69|17.13ms|19.91ms|35.68ms|
+|30FPS|361|30.00|33.85ms|37.71ms|40.59ms|
+
+Carga curta de12s após2s de aquecimento, dois NPCs ativos,1280×720/Compatibility, AMD Radeon R7 M260 (radeonsi, iceland, ACO, DRM 3.61, 6.12.113+deb13-amd64). Imunidade é exclusiva da fixture. Dados com versão em `reports/corridor-045-combat{,-30}.csv` e resumos JSON. Comparações com a0.4.4 não são um A/B controlado. O pacote abriu fora do projeto por180quadros sem escrever progresso. Benchmark prolongado e aceite humano continuam pendentes.
+
+## Locomoção 0.4.6 — 28/10/2026
+
+20 scripts passaram, incluindo a origem física do primeiro disparo na corrida. O renderer usa núcleo corporal/pernas juntos e partes de braço desde os ombros; o atlas superior de autoria não é carregado separadamente no runtime. Capturas fixadas a 30/60 FPS são evidência de animação, sem representar taxa de renderização medida.
+
+| Limite | Frames | FPS médio | p95 | p99 | Máximo |
+|---|---:|---:|---:|---:|---:|
+|60 FPS|714|59.46|17.54 ms|23.47 ms|58.10 ms|
+|30 FPS|361|30.00|33.86 ms|34.97 ms|42.38 ms|
+
+Carga curta de 12 s após 2 s de aquecimento; AMD Radeon R7 M260 (radeonsi, iceland, ACO, DRM 3.61, 6.12.113+deb13-amd64). CSVs com versão em `reports/corridor-046-combat{,-30}.csv`. Não é comparação A/B controlada com revisões anteriores. Gate prolongado e aceite artístico permanecem pendentes.
+
+## Corrida fornecida0.4.7
+
+O runtime desenha as oito poses coordenadas; o atlas procedural anterior não é carregado para corrida. Suíte20scripts/1.047linhas PASS, regressão direcionada após máscaras e verificação de partida/parede/esquerda passaram.
+
+| Limite | Frames | FPS médio | p95 | p99 | Máximo |
+|---|---:|---:|---:|---:|---:|
+|60FPS|717|59.68|17.87ms|21.09ms|44.40ms|
+|30FPS|361|30.00|33.79ms|34.90ms|36.08ms|
+
+Carga curta de12s após2s de aquecimento, AMD Radeon R7 M260 (radeonsi, iceland, ACO, DRM 3.61, 6.12.113+deb13-amd64). Dados em `reports/corridor-047-combat{,-30}.csv`; não é comparação A/B. As capturas a30/60FPS são fixadas, sem representar taxa de renderização medida. Gate prolongado e aceite artístico continuam pendentes.
+
+## Corrida30quadros /0.4.8
+
+Atlas1536×1280 em6×5células. Recuperação dos30personagens ocorre na autoria, sem segmentação em runtime.30FPS de animação na velocidade normal; o renderizador pode operar a30/60FPS. A suíte20scripts e a verificação de partida/parede/esquerda passaram.
+
+| Limite | Frames | FPS médio | p95 | p99 | Máximo |
+|---|---:|---:|---:|---:|---:|
+|60FPS|717|59.67|18.06ms|20.90ms|51.55ms|
+|30FPS|360|30.00|35.64ms|38.10ms|52.41ms|
+
+Carga curta de12s após2s de aquecimento; AMD Radeon R7 M260 (radeonsi, iceland, ACO, DRM 3.61, 6.12.113+deb13-amd64). Dados em `reports/corridor-048-combat{,-30}.csv`. Capturas de animação fixadas a30/60FPS não são benchmark. Gate prolongado e aceite artístico permanecem pendentes.

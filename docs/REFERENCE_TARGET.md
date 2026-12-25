@@ -1,3 +1,5 @@
+> Atualização vigente0.4.4: o uso direto das duas imagens locais foi autorizado na0.4.3. A restrição de distribuição descrita nas notas históricas abaixo foi substituída para o panorama/herói. O corredor agora tem5× o comprimento e usa animações compostas derivadas da folha; estas não são poses pixel a pixel idênticas. Metal Slug passou a parâmetro adicional de movimento, detalhe e diversão. Ver [ART_DIRECTION](ART_DIRECTION.md) e [BUILD_0_4_4](BUILD_0_4_4.md).
+
 # Alvo visual — referências fornecidas por Otávio
 
 Pedido de26/10/2026: aproximar o jogo do nível de acabamento das duas imagens em `references/`, seguindo-as de perto. Esta folha descreve a comparação visual; não substitui o GDD, não amplia a campanha e não aprova gates de arte, diversão ou desempenho.

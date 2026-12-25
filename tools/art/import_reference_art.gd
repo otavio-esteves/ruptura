@@ -1,7 +1,16 @@
 extends SceneTree
-## Recortes literais autorizados em 27/10/2026. Sem redesenho ou reamostragem.
+## Recortes autorizados em 27/10/2026; original literal separado das camadas articuladas.
+const LayerRecipe = preload("res://tools/art/hero_layer_recipe.gd")
+const HeroRig = preload("res://game/visuals/reference_hero.gd")
 const OUT: String = "res://assets/art/reference/"
 const CELL := Vector2i(256, 256)
+# Polígonos auditados nas coordenadas finais do recorte. A arma sobe acima
+# da faixa genérica dos braços nestas poses; deve girar inteira com a mira.
+const AIR_WEAPON_MASKS: Dictionary = {
+	16: [Vector2(84,53),Vector2(132,53),Vector2(132,82),Vector2(75,82),Vector2(75,65)],
+	17: [Vector2(84,58),Vector2(131,58),Vector2(131,68),Vector2(75,68)],
+	18: [Vector2(84,74),Vector2(135,74),Vector2(135,83),Vector2(75,83)],
+}
 # x, y, largura, altura, pivô x, início dos braços, fim dos braços.
 const FRAMES: Array[Array] = [
 	[20,20,145,205,65,77,131], [165,20,130,205,61,80,133],
@@ -29,8 +38,14 @@ func _initialize() -> void:
 	assert(source != null and source.get_format() == Image.FORMAT_RGBA8)
 	var atlas := Image.create(CELL.x * 8, CELL.y * 5, false, Image.FORMAT_RGBA8)
 	atlas.fill(Color.TRANSPARENT)
+	var literal: Image = atlas.duplicate()
 	var bodies: Image = atlas.duplicate()
 	var arms: Image = atlas.duplicate()
+	var legs: Image = atlas.duplicate()
+	var secondary_size := Vector2i(LayerRecipe.SECONDARY_CELL.x * 8, LayerRecipe.SECONDARY_CELL.y * 5)
+	var hairs := Image.create(secondary_size.x, secondary_size.y, false, Image.FORMAT_RGBA8)
+	hairs.fill(Color.TRANSPARENT)
+	var ties: Image = hairs.duplicate()
 	var metadata: Array[Dictionary] = []
 	for index: int in range(FRAMES.size()):
 		var recipe: Array = FRAMES[index]
@@ -44,7 +59,7 @@ func _initialize() -> void:
 		var used: Rect2i = frame.get_used_rect()
 		var origin := Vector2i(int(recipe[4]) - int(shift.x), used.end.y - 1)
 		var cell_at := Vector2i(index % 8, index / 8) * CELL
-		atlas.blit_rect(frame, Rect2i(Vector2i.ZERO, rect.size), cell_at)
+		literal.blit_rect(frame, Rect2i(Vector2i.ZERO, rect.size), cell_at)
 		var body: Image = frame.duplicate()
 		var arm := Image.create(rect.size.x, rect.size.y, false, Image.FORMAT_RGBA8)
 		arm.fill(Color.TRANSPARENT)
@@ -52,30 +67,55 @@ func _initialize() -> void:
 		var arm_bottom: int = int(recipe[6]) - int(shift.y)
 		var arm_left: int = 32 - int(shift.x)
 		var pivot := Vector2i(arm_left, arm_top + 9)
-		# Camada articulada somente para ângulos que não existem na folha.
-		# A apresentação horizontal usa o recorte original inteiro, pixel por pixel.
+		# Braços/cano extraídos da folha; o atlas literal conserva o recorte inteiro.
+		# O renderer compõe estas camadas sem declarar identidade pixel a pixel.
 		var mask := PackedVector2Array([Vector2(arm_left, arm_top + 9), Vector2(59 - shift.x, arm_top + 11), Vector2(75 - shift.x, arm_top), Vector2(rect.size.x, arm_top), Vector2(rect.size.x, arm_bottom), Vector2(81 - shift.x, arm_bottom), Vector2(60 - shift.x, arm_bottom - 15), Vector2(arm_left, arm_bottom - 17)])
 		var weapon_mask := PackedVector2Array([Vector2(75, 110) - shift, Vector2(65, 90) - shift, Vector2(110, 0) - shift, Vector2(140, 0) - shift, Vector2(103, 130) - shift])
 		var is_reload: bool = index >= 27 and index <= 30
-		for y: int in range(0 if is_reload else maxi(0, arm_top), mini(maxi(arm_bottom, 155 - int(shift.y)) if is_reload else arm_bottom, rect.size.y)):
+		var air_weapon := PackedVector2Array(AIR_WEAPON_MASKS.get(index, []))
+		for y: int in range(0 if is_reload or not air_weapon.is_empty() else maxi(0, arm_top), mini(maxi(arm_bottom, 155 - int(shift.y)) if is_reload else arm_bottom, rect.size.y)):
 			for x: int in range(maxi(0, arm_left), rect.size.x):
 				var point := Vector2(x, y)
-				if not Geometry2D.is_point_in_polygon(point, mask) and not (is_reload and Geometry2D.is_point_in_polygon(point, weapon_mask)): continue
+				if not Geometry2D.is_point_in_polygon(point, mask) and not (is_reload and Geometry2D.is_point_in_polygon(point, weapon_mask)) and not (not air_weapon.is_empty() and Geometry2D.is_point_in_polygon(point, air_weapon)): continue
 				var color: Color = frame.get_pixel(x, y)
 				arm.set_pixel(x, y, color)
 				# O tórax oculto vem da pose de punhos da mesma folha, sem inventar roupa.
 				var patch_at := Vector2i(71, 1022) + Vector2i(x, y) - origin
 				var patch: Color = source.get_pixelv(patch_at) if Rect2i(Vector2i.ZERO, source.get_size()).has_point(patch_at) else Color.TRANSPARENT
 				body.set_pixel(x, y, patch if x < 85 - shift.x and y >= arm_top + 8 and color.a > 0.0 else Color.TRANSPARENT)
+		var layers: Dictionary = LayerRecipe.extract(frame, arm, index, origin)
+		var posed: Image = frame.duplicate()
+		LayerRecipe.remove_layers(posed, frame, layers)
+		LayerRecipe.remove_layers(body, frame, layers)
+		LayerRecipe.remove_accessories_from_arms(arm, layers)
+		atlas.blit_rect(posed, Rect2i(Vector2i.ZERO, rect.size), cell_at)
 		bodies.blit_rect(body, Rect2i(Vector2i.ZERO, rect.size), cell_at)
 		arms.blit_rect(arm, Rect2i(Vector2i.ZERO, rect.size), cell_at)
-		metadata.append({"source": [rect.position.x, rect.position.y, rect.size.x, rect.size.y], "origin": [origin.x, origin.y], "pivot": [pivot.x, pivot.y], "muzzle": [int(recipe[2]) - 3 - int(shift.x), int(recipe[5]) + 9 - int(shift.y)]})
+		legs.blit_rect(layers.legs, Rect2i(Vector2i.ZERO, rect.size), cell_at)
+		var accessory_at := Vector2i(index % 8, index / 8) * LayerRecipe.SECONDARY_CELL
+		var hair_bounds: Rect2i = (layers.hair as Image).get_used_rect()
+		var tie_bounds: Rect2i = (layers.tie as Image).get_used_rect()
+		assert(hair_bounds.size.x <= LayerRecipe.SECONDARY_CELL.x and hair_bounds.size.y <= LayerRecipe.SECONDARY_CELL.y)
+		assert(tie_bounds.size.x <= LayerRecipe.SECONDARY_CELL.x and tie_bounds.size.y <= LayerRecipe.SECONDARY_CELL.y)
+		if hair_bounds.has_area(): hairs.blit_rect(layers.hair, hair_bounds, accessory_at)
+		if tie_bounds.has_area(): ties.blit_rect(layers.tie, tie_bounds, accessory_at)
+		var muzzle := Vector2(int(recipe[2]) - 3 - int(shift.x), int(recipe[5]) + 9 - int(shift.y))
+		if index < HeroRig.MUZZLES.size(): muzzle = HeroRig.MUZZLES[index]
+		elif is_reload: muzzle = HeroRig.RELOAD_MUZZLES[index - 27]
+		metadata.append({"source": [rect.position.x, rect.position.y, rect.size.x, rect.size.y], "origin": [origin.x, origin.y], "pivot": [pivot.x, pivot.y], "muzzle": [muzzle.x, muzzle.y],
+			"hair": [hair_bounds.position.x, hair_bounds.position.y, hair_bounds.size.x, hair_bounds.size.y],
+			"tie": [tie_bounds.position.x, tie_bounds.position.y, tie_bounds.size.x, tie_bounds.size.y],
+			"leg_top": layers.leg_top, "left_foot": layers.left_foot, "right_foot": layers.right_foot})
+	assert(literal.save_png(OUT + "hero-literal.png") == OK)
+	assert(legs.save_png(OUT + "hero-legs.png") == OK)
+	assert(hairs.save_png(OUT + "hero-hair.png") == OK)
+	assert(ties.save_png(OUT + "hero-ties.png") == OK)
 	assert(atlas.save_png(OUT + "hero-poses.png") == OK)
 	assert(bodies.save_png(OUT + "hero-bodies.png") == OK)
 	assert(arms.save_png(OUT + "hero-arms.png") == OK)
 	var file := FileAccess.open(OUT + "hero-poses.json", FileAccess.WRITE)
 	assert(file != null)
-	file.store_string(JSON.stringify({"cell": [CELL.x, CELL.y], "frames": metadata}, "\t"))
+	file.store_string(JSON.stringify({"cell": [CELL.x, CELL.y], "secondary_cell": [LayerRecipe.SECONDARY_CELL.x, LayerRecipe.SECONDARY_CELL.y], "layered": true, "frames": metadata}, "\t"))
 	file.close()
 	assert(DirAccess.copy_absolute("res://references/Pixel-Art Corporate Lobby Brawl Stage.png", OUT + "office-corridor.png") == OK)
 	print("REFERENCE_ART_IMPORTED frames=", metadata.size(), " direct_source_pixels=true")
@@ -83,7 +123,10 @@ func _initialize() -> void:
 
 func _isolate(source: Image, initial: Rect2i) -> Dictionary:
 	# Componentes conexos separam os pés/cabelos de vizinhos sem repintar o ator.
-	var area: Rect2i = initial.grow(20).intersection(Rect2i(Vector2i.ZERO, source.get_size()))
+	# The final row has compact neighbouring corpses. Its authored boxes
+	# already contain the full body; growing them pulls in a neighbour's boot.
+	var padding: int = 0 if initial.position.y >= 830 else 20
+	var area: Rect2i = initial.grow(padding).intersection(Rect2i(Vector2i.ZERO, source.get_size()))
 	var part: Image = source.get_region(area)
 	var width: int = part.get_width()
 	var height: int = part.get_height()
@@ -92,7 +135,9 @@ func _isolate(source: Image, initial: Rect2i) -> Dictionary:
 	for y: int in range(height):
 		for x: int in range(width):
 			var sample: Color = part.get_pixel(x, y)
-			var blood_bridge: bool = initial.position.y >= 830 and sample.r > 0.08 and sample.r > sample.g * 1.8 and sample.r > sample.b * 1.6
+			# Only saturated dark red joins the neighbouring hurt poses. Warm skin and
+			# shirt highlights must remain opaque in the silhouette core.
+			var blood_bridge: bool = initial.position.y >= 830 and sample.r > 0.12 and sample.g < 0.17 and sample.b < 0.17 and sample.r > sample.g * 2.6 and sample.r > sample.b * 2.3
 			opaque[y * width + x] = 1 if sample.a > 0.5 and not blood_bridge else 0
 	var core := PackedByteArray()
 	core.resize(width * height)

@@ -1,6 +1,6 @@
 # RUPTURA — Plano de Desenvolvimento e Game Design Document
 
-**Versão:** 1.5 — corredor de abertura e protagonista da folha fornecida
+**Versão:** 1.6 — corredor ampliado, animação articulada e projéteis físicos
 
 **Data:** 27/10/2026
 
@@ -732,6 +732,8 @@ O projeto admite trabalho paralelo quando solicitado e houver tarefas independen
 
 ### 15.1 Histórico
 
+- **v1.6 / build0.4.4 — 27/10/2026, instrução direta de Otávio:** concentrar a próxima entrega no corredor; comprimento exatamente cinco vezes o original, personagens com pernas/braços articulados e cabelo animado, bala viajando com dano no impacto, vida explícita do protagonista e medidores mínimos nos inimigos, cenário reativo. Três agentes autorizados com integração central. Metal Slug passa a parâmetro de expressividade, detalhe e diversão; equivalência de acabamento não é comprovada por suíte ou captura. Priorizar iteração desta abertura antes de expandir o restante. Mantidas origem executiva, mira pelo movimento, campanha e gates humanos. Ver `docs/BUILD_0_4_4.md`.
+
 - **v1.5 / build0.4.3 — 27/10/2026, instrução direta de Otávio:** corredor fornecido como abertura jogável e protagonista “literalmente igual” à folha. Uso direto desses pixels autorizado em substituição à restrição anterior de apenas inspiração para esses assets. Panorama único e37poses importadas, com composição derivada para ângulos ausentes; entrada independente pelo menu, preservando os saves de Cinzas. Não implica novas fases de campanha nem aprovação dos gates humanos.
 
 - **v1.4 / build0.4.2 — 26/10/2026, instrução direta de Otávio:** seguir os exemplos locais à risca em nível de acabamento; continuar comparação e iteração, sem confundir uma aproximação temática com o alvo. Fundos bitmap originais, autoria de atores em densidade2×, apresentação1280×720/câmera2× e HUD menos intrusivo substituem o acabamento minimalista anterior. Física, campo de visão lógico, combate e campanha permanecem; gates humanos continuam pendentes. Autoria e prompts em `docs/ART_DIRECTION.md` e `docs/ART_PROMPTS_0_4_2.md`.
@@ -755,3 +757,13 @@ O projeto admite trabalho paralelo quando solicitado e houver tarefas independen
 - Custo humano observado de uma arena, um chefe e um kit de arte; projeção da campanha apenas após a slice.
 - Duração real e necessidade de armas/arquétipos extras. Cortar repetição e recursos redundantes antes de ampliar conteúdo.
 - Disponibilidade de voluntários para a rodada externa; manter esse gate pendente se não houver evidência.
+
+- **Revisão da v1.6 / build0.4.4 — 28/10/2026:** mantido o corredor5×, com nova curadoria dos12quadros por ciclo, contato/retorno dos pés, pontas de arma auditadas e extração do cano completo em poses aéreas. Espingarda tem extensão visual própria e origem física correspondente. Portões mantêm colisão no painel que ainda aparece; preparação inimiga termina na cobertura e indica progresso. Vida, estado efêmero da abertura e limites de campanha permanecem. Relatório e validação atuais em `docs/BUILD_0_4_4.md`; aceite artístico e diversão continuam para revisão jogável.
+
+- **Correção da v1.6 / build0.4.5 — 28/10/2026:** usuário rejeitou a locomoção da0.4.4. Refeito o ciclo de corpo inteiro: pernas de comprimento fixo, apoio/retorno sem inversão, quadril/peito/cabeça ligados e ombros acompanhando mira/recarga. Passo56/78com48amostras por modo. Mantido o foco no corredor e os gates humanos. Ver `docs/BUILD_0_4_5.md`.
+
+- **Revisão da v1.6 / build0.4.6 — 28/10/2026:** usuário rejeitou também a0.4.5 e pediu estudo antes de nova implementação. Escolheu corrida com arma baixa e braço livre. Anatomia comum da pose0, braços desde os ombros, pernas proporcionais à folha e apoio corporal compartilhado substituem a montagem anterior. Estudo em `docs/LOCOMOTION_STUDY.md`, entrega em `docs/BUILD_0_4_6.md`. Velocidades, combate, corredor e limites de campanha preservados; aceite artístico depende de revisão jogável.
+
+- **Revisão da v1.6 / build0.4.7 — referência de corrida fornecida pelo usuário:** integrar `references/ruptura_corrida_v01/` ao controlador real. Oito poses completas, normalização comum, cadência80ms na velocidade normal, mira/tiro/recarga pelo ombro e cano de cada quadro. Preservar regras de combate, colisões e saves. Substitui a montagem procedural de corrida da0.4.6; limitações da base e resultados em `docs/BUILD_0_4_7.md`. Foco continua no corredor; gates humanos permanecem abertos.
+
+- **Revisão da v1.6 / build0.4.8 — run-30fps:** nova referência fornecida,30quadros e30FPS confirmados pelo usuário. Recuperação dos personagens completos no atlas irregular substitui os recortes quebrados do APNG. Mantém corrida ligada ao deslocamento, mira, tiro, recarga, colisões e saves; escopo permanece no corredor. Ver `docs/BUILD_0_4_8.md`.

@@ -1,3 +1,7 @@
+# Prioridade0.4.4 — corredor primeiro
+
+Pedido direto de27/10/2026: aperfeiçoar esta abertura antes de expandir os demais ambientes. Comprimento5×, animações de membros/cabelo, projéteis viajando, saúde legível e cenário interativo são o incremento vigente. Metal Slug orienta detalhe/expressividade/diversão; comparar em sessão jogável, sem tratar suíte como aprovação artística. Implementação e evidências em [BUILD_0_4_4](BUILD_0_4_4.md). Registros abaixo permanecem históricos.
+
 # Atualização0.4 — executivo / corporativo
 
 Novo direcionamento autorizado pelo usuário: protagonista executivo de terno preto, antes aspirante a diretor; arte corporativa mais escura inspirada na síntese cromática de Superfighters; esquerdo move e orienta a mira, direito preciso independente opcional. A confirmação do usuário resolveu a menção inicial ambígua ao analógico esquerdo opcional.

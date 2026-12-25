@@ -59,10 +59,14 @@ func _measure_cadence(kind: String, easier: bool) -> Dictionary:
 		result.damage = victim.packets[0]
 		result.first_frame = victim.hit_frames[0] - started
 		result.gap = float(victim.hit_frames[1] - victim.hit_frames[0]) / 60.0
+		# Stop autonomous attacks and drain rounds already in flight before measuring one shot.
+		enemy.set_physics_process(false)
+		await _frames(60)
 		var before: int = victim.packets.size()
 		enemy.call("_start_attack")
 		enemy.call("_execute_attack")
 		enemy.call("_execute_attack")
+		await _frames(60)
 		_check(victim.packets.size() == before + 1, "%s attack resolves damage once even if called repeatedly" % kind)
 	world.queue_free()
 	await _frames(2)
@@ -114,7 +118,12 @@ func _test_stable_range_and_ledge() -> void:
 	_block(world, Vector2(600, 630), Vector2(1200, 20))
 	victim = _victim(world, Vector2(720, 620))
 	enemy = _enemy(world, "recruit", victim, Vector2(400, 620), false)
-	await _wait_first_hit(victim)
+	# A recuperação começa no disparo; esperar o impacto distante perderia
+	# justamente o reposicionamento que ocorre enquanto a bala está em viagem.
+	for tick: int in range(100):
+		await physics_frame
+		if int(enemy.get("state")) == EnemyScript.State.RECOVERY: break
+	_check(int(enemy.get("state")) == EnemyScript.State.RECOVERY and victim.packets.is_empty(), "distant recruit enters recovery while its bullet is still travelling")
 	supported_x = enemy.position.x
 	await _frames(25)
 	_check(enemy.position.x > supported_x + 20.0, "recruit approaches distant target during recovery instead of remaining stationary")

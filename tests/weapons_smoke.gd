@@ -42,11 +42,14 @@ func _run() -> void:
 	await physics_frame
 	await process_frame
 	_check(bool(controller.call("try_fire")), "first pistol shot fires")
-	_check(target.damage_received == 24.0, "pistol hits target")
+	_check(target.damage_received == 0.0, "pistol does not damage target before bullet arrives")
+	await _frames(16)
+	_check(target.damage_received == 24.0, "pistol bullet hits target after travelling")
 	_check(not bool(controller.call("try_fire")), "cooldown blocks repeated shot in same tick")
 	_check(_state(controller)["ammo"] == 11, "one accepted shot consumes exactly one round")
 	controller.call("_physics_process", 0.25)
 	_check(bool(controller.call("try_fire")), "shot available after cooldown")
+	await _frames(16)
 	_check(bool(controller.call("start_reload")), "partial magazine can reload")
 	controller.call("_physics_process", 0.5)
 	_check(_state(controller)["ammo"] == 10 and _state(controller)["reserve"] == 72, "reload transfers nothing before completion")
@@ -64,6 +67,8 @@ func _run() -> void:
 	var before_calls: int = target.damage_calls
 	var before_damage: float = target.damage_received
 	controller.call("try_fire")
+	_check(target.damage_calls == before_calls, "shotgun pellets have actual travel time")
+	await _frames(16)
 	_check(target.damage_calls == before_calls + 1 and target.damage_received == before_damage + 50.0, "shotgun aggregates five pellets once per target")
 	controller.call("reset_loadout")
 	_check(_state(controller)["selected_weapon"] == "pistol" and _state(controller)["ammo"] == 12 and not _state(controller)["shotgun_unlocked"], "retry restores original loadout")
@@ -92,6 +97,29 @@ func _run() -> void:
 	actor.is_dead = true
 	controller.call("_physics_process", 1.0)
 	_check(not bool(controller.call("try_fire")) and not bool(controller.call("try_melee")), "dead actor cannot attack")
+	actor.is_dead = false
+	controller.call("reset_loadout")
+	target.position.x = 200.0
+	await _frames(2)
+	before_damage = target.damage_received
+	controller.call("try_fire")
+	controller.call("reset_loadout")
+	await _frames(24)
+	_check(target.damage_received == before_damage, "retry cancels bullets in flight before they can damage new encounter")
+	var floor_body := StaticBody2D.new()
+	floor_body.position = Vector2(0, 305)
+	floor_body.collision_layer = 1
+	_add_shape(floor_body, Vector2(600, 10))
+	root.add_child(floor_body)
+	await _frames(2)
+	controller.call("_spawn_flash", Vector2(19, 82))
+	var effects: Array = controller.get("_effects")
+	_check(is_equal_approx(float(effects.back().casing_floor_y), 300.0), "airborne discharge anchors casing bounce to actual floor below actor")
+	floor_body.queue_free()
+	await _frames(2)
+	controller.call("_spawn_flash", Vector2(19, 82))
+	effects = controller.get("_effects")
+	_check(is_inf(float(effects.back().casing_floor_y)), "casing never invents a floor when no surface exists below it")
 	print("WEAPONS_SMOKE failures=", _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -114,3 +142,7 @@ func _check(condition: bool, message: String) -> void:
 	else:
 		_failures += 1
 		push_error("FAIL " + message)
+
+func _frames(count: int) -> void:
+	for frame: int in range(count): await physics_frame
+	await process_frame

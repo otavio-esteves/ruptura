@@ -1,7 +1,9 @@
 extends CanvasLayer
+const PlayerVitals = preload("res://game/ui/player_vitals.gd")
 signal retry_requested
 var player: CharacterBody2D
 var director: Node2D
+var vitals := PlayerVitals.new()
 var header := Label.new()
 var objective := Label.new()
 var radio := Label.new()
@@ -10,6 +12,7 @@ var result_title := Label.new()
 var retry := Button.new()
 var _result_visible: bool = false
 var is_mission: bool = false
+var is_corridor: bool = false
 var context_label: String = "Laboratório de combate"
 var boss_label := Label.new()
 var boss_bar := ColorRect.new()
@@ -23,12 +26,14 @@ func _ready() -> void:
 	var top := ColorRect.new()
 	top.color = Color(0.025, 0.035, 0.045, 0.72)
 	top.position = Vector2(16, 14)
-	top.size = Vector2(880, 60)
+	top.size = Vector2(910, 72)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top)
-	_style(header, Vector2(30, 20), 18)
-	_style(objective, Vector2(30, 47), 13)
-	objective.size.x = 850
+	vitals.position = Vector2(27, 22)
+	add_child(vitals)
+	_style(header, Vector2(304, 22), 18)
+	_style(objective, Vector2(304, 52), 13)
+	objective.size.x = 600
 	objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_style(dodge_label, Vector2(1105, 22), 14)
 	_style(boss_label, Vector2(360, 582), 15)
@@ -98,6 +103,8 @@ func attach(actor: CharacterBody2D, level_director: Node2D, mission: bool) -> vo
 	player = actor
 	director = level_director
 	is_mission = mission
+	vitals.bind_health(actor.health)
+	vitals.reduced_effects = actor.reduced_effects
 	_result_visible = false
 	result.hide()
 	boss_bar.hide()
@@ -108,7 +115,8 @@ func _process(_delta: float) -> void:
 		return
 	var state: Dictionary = player.weapon_controller.snapshot()
 	var reload_text: String = "  RECARREGANDO %d%%" % int(float(state.get("reload_progress", 0.0)) * 100.0) if state.get("reloading", false) else ""
-	header.text = "VIDA %03d   %s  %02d / %02d%s" % [int(player.health.current_health), str(state.get("display_name", "PISTOLA")).to_upper(), int(state.get("ammo", 0)), int(state.get("reserve", 0)), reload_text]
+	header.text = "%s    %02d / %02d%s" % [str(state.get("display_name", "PISTOLA")).to_upper(), int(state.get("ammo", 0)), int(state.get("reserve", 0)), reload_text]
+	vitals.reduced_effects = player.reduced_effects
 	objective.text = director.objective
 	dodge_label.text = "ESQUIVA %.1f" % player.dodge_cooldown_remaining if player.dodge_cooldown_remaining > 0 else "ESQUIVA ✓"
 	var boss: Node
@@ -127,12 +135,12 @@ func _process(_delta: float) -> void:
 	var ended: bool = player.is_dead or director.is_complete
 	if ended and not _result_visible:
 		_result_visible = true
-		result_title.text = "CINZAS · TRANSMISSÃO CONCLUÍDA\nA resistência abriu os portões." if director.is_complete else "ESPECTRO CAIU\nO checkpoint foi preservado."
+		result_title.text = "CINZAS · TRANSMISSÃO CONCLUÍDA\nA resistência abriu os portões." if director.is_complete else ("ESPECTRO CAIU\nRecomece o corredor." if is_corridor else "ESPECTRO CAIU\nO checkpoint foi preservado.")
 		if is_mission:
 			result_stats.text = "%d/2 registros opcionais · %d queda(s)\n%s" % [director.secrets.size(), director.deaths, "Espingarda liberada · Chacal derrotada" if director.boss_defeated else "Aprenda o aviso e tente outro caminho."]
 		else:
 			result_stats.text = context_label
-		retry.text = "Repetir missão / F5" if director.is_complete else "Retomar checkpoint / F5"
+		retry.text = "Repetir missão / F5" if director.is_complete else ("Recomeçar corredor / F5" if is_corridor else "Retomar checkpoint / F5")
 		result.show()
 		retry.grab_focus()
 	elif not ended:

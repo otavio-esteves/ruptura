@@ -5,11 +5,13 @@ signal feedback(kind: String, position: Vector2)
 signal loadout_changed
 
 const Flash = preload("res://game/combat/effects/combat_flash.gd")
+const ProjectileVolley = preload("res://game/combat/effects/projectile_volley.gd")
 const DEFINITIONS: Dictionary = {
 	"pistol": {"name": "PISTOLA", "capacity": 12, "reserve": 72, "damage": 24.0, "cooldown": 0.22, "reload": 1.0, "range": 800.0, "pellets": 1},
 	"shotgun": {"name": "ESPINGARDA", "capacity": 6, "reserve": 24, "damage": 10.0, "cooldown": 0.65, "reload": 1.5, "range": 420.0, "pellets": 5},
 }
 const MAX_EFFECTS: int = 12
+const MAX_ACTIVE_SHOTS: int = 12
 
 var selected_weapon: String = "pistol"
 var shotgun_unlocked: bool = false
@@ -23,6 +25,7 @@ var _reload_remaining: float = 0.0
 var _reload_weapon: String = ""
 var _empty_remaining: float = 0.0
 var _effects: Array[Node2D] = []
+var _projectiles: Array[Node2D] = []
 var _has_focus: bool = true
 
 
@@ -45,6 +48,11 @@ func reset_loadout() -> void:
 		if is_instance_valid(effect):
 			effect.queue_free()
 	_effects.clear()
+	for shot: Node2D in _projectiles:
+		if is_instance_valid(shot):
+			shot.set_physics_process(false)
+			shot.queue_free()
+	_projectiles.clear()
 	loadout_changed.emit()
 
 
@@ -177,39 +185,42 @@ func try_fire() -> bool:
 			feedback.emit("empty", _shoulder())
 			_empty_remaining = 0.30
 		return false
+	var active: Array[Node2D] = []
+	for shot: Node2D in _projectiles:
+		if is_instance_valid(shot) and not shot.is_queued_for_deletion(): active.append(shot)
+	_projectiles = active
+	if active.size() >= MAX_ACTIVE_SHOTS or get_tree().get_nodes_in_group("projectile_volleys").size() >= ProjectileVolley.MAX_GLOBAL_VOLLEYS:
+		return false
 	var definition: Dictionary = DEFINITIONS[selected_weapon]
 	_magazines[selected_weapon] = int(_magazines[selected_weapon]) - 1
 	_fire_remaining = float(definition["cooldown"])
+	if _actor.has_method("prepare_fire_pose"): _actor.call("prepare_fire_pose")
 	var direction: Vector2 = _aim()
 	var shoulder: Vector2 = _shoulder()
 	var muzzle_distance: float = float(_actor.call("get_muzzle_distance")) if _actor.has_method("get_muzzle_distance") else 19.0
 	var muzzle: Vector2 = shoulder + direction * muzzle_distance
 	var obstruction: Dictionary = _ray(shoulder, muzzle)
-	var segments: Array[Dictionary] = []
-	var accumulated: Dictionary = {}
 	var pellet_count: int = int(definition["pellets"])
 	if not obstruction.is_empty():
-		_record_hit(obstruction, float(definition["damage"]) * pellet_count, accumulated)
-		segments.append({"from": shoulder, "to": obstruction["position"], "hit": true})
-		feedback.emit("blocked", obstruction["position"])
+		# Contato já existente entre braço/cano e cobertura; não há tiro além dela.
+		var blocker: Node = obstruction.get("collider") as Node
+		if is_instance_valid(blocker) and blocker.has_method("receive_damage"):
+			if bool(blocker.call("receive_damage", float(definition["damage"]) * pellet_count, direction * 65.0, _actor)):
+				feedback.emit("hit", obstruction.position)
+		var impact: Node2D = ProjectileVolley.new()
+		impact.configure(_actor, obstruction.position, direction, 0.0, ProjectileVolley.PLAYER_SPEED, 0.0, 1, 31, 0.0, reduced_effects)
+		impact.add_impact(obstruction.position, obstruction.get("normal", -direction), ProjectileVolley.impact_material(blocker))
+		impact.set_physics_process(true)
+		_actor.get_parent().add_child(impact)
+		_projectiles.append(impact)
+		feedback.emit("blocked", obstruction.position)
 	else:
-		for index: int in range(pellet_count):
-			var angle: float = (float(index) - float(pellet_count - 1) * 0.5) * 0.065
-			var pellet_direction: Vector2 = direction.rotated(angle)
-			var endpoint: Vector2 = muzzle + pellet_direction * float(definition["range"])
-			var hit: Dictionary = _ray(muzzle, endpoint)
-			if not hit.is_empty():
-				endpoint = hit["position"]
-				_record_hit(hit, float(definition["damage"]), accumulated)
-			segments.append({"from": muzzle, "to": endpoint, "hit": not hit.is_empty()})
-	for hit_id: int in accumulated:
-		var entry: Dictionary = accumulated[hit_id]
-		var target: Node = entry["target"]
-		if is_instance_valid(target):
-			var accepted: bool = bool(target.call("receive_damage", float(entry["damage"]), direction * (150.0 if selected_weapon == "shotgun" else 65.0), _actor))
-			if accepted:
-				feedback.emit("hit", entry["position"])
-	_spawn_flash(segments, muzzle if obstruction.is_empty() else Vector2.INF)
+		var volley: Node2D = ProjectileVolley.new()
+		volley.configure(_actor, muzzle, direction, float(definition["damage"]), ProjectileVolley.PLAYER_SPEED, float(definition["range"]), pellet_count, 31, 150.0 if selected_weapon == "shotgun" else 65.0, reduced_effects)
+		volley.hit_accepted.connect(_on_projectile_hit)
+		_actor.get_parent().add_child(volley)
+		_projectiles.append(volley)
+		_spawn_flash(muzzle)
 	feedback.emit(selected_weapon, muzzle)
 	loadout_changed.emit()
 	return true
@@ -261,15 +272,8 @@ func try_melee() -> bool:
 	return true
 
 
-func _record_hit(hit: Dictionary, damage: float, accumulated: Dictionary) -> void:
-	var target: Node = hit["collider"] as Node
-	if target == null or not target.has_method("receive_damage"):
-		return
-	var key: int = target.get_instance_id()
-	if accumulated.has(key):
-		accumulated[key]["damage"] = float(accumulated[key]["damage"]) + damage
-	else:
-		accumulated[key] = {"target": target, "damage": damage, "position": hit["position"]}
+func _on_projectile_hit(at: Vector2) -> void:
+	feedback.emit("hit", at)
 
 
 func _ray(start: Vector2, finish: Vector2) -> Dictionary:
@@ -288,16 +292,21 @@ func _aim() -> Vector2:
 	return direction.normalized() if direction.length_squared() > 0.001 else Vector2.RIGHT
 
 
-func _spawn_flash(segments: Array[Dictionary], muzzle: Vector2) -> void:
+func _spawn_flash(muzzle: Vector2) -> void:
 	var flash: Node2D = Flash.new()
-	flash.set("segments", segments)
 	flash.set("muzzle", muzzle)
 	flash.set("muzzle_direction", _aim())
+	# A altura dos pés durante um salto não é uma superfície para o estojo.
+	var port: Vector2 = muzzle - _aim() * 5.0
+	var floor_query := PhysicsRayQueryParameters2D.create(port, port + Vector2(0, 2048), 25, [_actor.get_rid()])
+	var floor_hit: Dictionary = get_world_2d().direct_space_state.intersect_ray(floor_query)
+	flash.set("casing_floor_y", float(floor_hit.position.y) if not floor_hit.is_empty() else INF)
 	_add_effect(flash)
 
 
 func _add_effect(effect: Node2D) -> void:
-	if reduced_effects: effect.lifetime = 0.055
+	effect.set("reduced_effects", reduced_effects)
+	if reduced_effects: effect.lifetime = minf(effect.lifetime, 0.10)
 	var active: Array[Node2D] = []
 	for previous: Node2D in _effects:
 		if is_instance_valid(previous) and not previous.is_queued_for_deletion():

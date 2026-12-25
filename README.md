@@ -1,6 +1,6 @@
 # RUPTURA
 
-Build **0.4.3 — corredor de abertura / protagonista da referência**, em Godot4.7.2 stable, GDScript e Compatibility. Linux é o alvo primário. O [plano v1.5](PLANO_DESENVOLVIMENTO_RUPTURA_v1_1_REVISADO.md) continua como fonte de design.
+Build **0.4.8 — corrida de30quadros a30FPS na velocidade normal**, em Godot4.7.2 stable, GDScript e Compatibility. Linux é o alvo primário. O [plano v1.6](PLANO_DESENVOLVIMENTO_RUPTURA_v1_1_REVISADO.md) continua como fonte de design.
 
 ## Jogar
 
@@ -10,7 +10,7 @@ Build **0.4.3 — corredor de abertura / protagonista da referência**, em Godot
 
 Se a Radeon bloquear na reativação do driver, use `DRI_PRIME=pci-0000_00_02_0 ./builds/linux/ruptura.x86_64` para iniciar pela Intel integrada deste equipamento. A inicialização automática da Radeon apresentou bloqueio no ciclo anterior; veja as evidências de cada pacote nos registros de build.
 
-O executável tem os recursos embutidos e pode ser copiado para outra pasta. No menu, escolha **Jogar corredor / início** para o novo trecho. Há um guarda junto à saída; depois do confronto, use **E / ↑** na porta para retomar Cinzas. O corredor não grava sobre o progresso existente. **Continuar Cinzas** e **Nova missão Cinzas** continuam disponíveis. Para abrir o projeto no editor, use `project.godot` com Godot4.7.2.
+O executável tem os recursos embutidos e pode ser copiado para outra pasta. No menu, escolha **Jogar corredor / início** para o novo trecho. O corredor tem cinco recintos e nove guardas, com cobertura destrutível, vidro, monitores e bateria explosiva. Limpe cada controle de acesso; depois do último, use **E / ↑** na porta para retomar Cinzas. O corredor não grava sobre o progresso existente. **Continuar Cinzas** e **Nova missão Cinzas** continuam disponíveis. Para abrir o projeto no editor, use `project.godot` com Godot4.7.2.
 
 A entrega contém **três setores** (Arquivo Morto, Operações e Conselho), quatro encontros comuns, Chacal em duas fases, dois registros opcionais e uma prova obrigatória com transmissão final. Há rotas altas, suprimentos, caixas, vidro e barris explosivos. O laboratório de combate0.2 permanece acessível pelo menu.
 
@@ -82,3 +82,35 @@ A recarga articula arma, mãos e carregador a partir do tempo real do controlado
 A abertura usa o próprio panorama fornecido, inteiro e sem repetição. O protagonista vem dos pixels da folha: cabelo, rosto, roupa rasgada, gravata, mãos, arma e poses originais. A escala e a câmera do corredor exibem os dois assets em1:1 na janela1280×720. As poses horizontais usam os recortes inteiros; mira em ângulos ausentes e recarga com deslocamento combinam camadas da mesma folha para continuar jogáveis. Não se trata de uma nova geração aproximando o desenho.
 
 Importação reproduzível: `tools/art/import_reference_art.gd`. Capturas locais: `reports/corridor-review/{entrance,middle,exit,hero-poses}.png`; animação: `reports/corridor-review/movement-preview.png`. O uso direto desses assets foi solicitado em27/10/2026 e substitui, para eles, a restrição anterior de apenas inspiração. Os registros de autoria0.4.2 acima descrevem a build anterior. Veja [BUILD_0_4_3](docs/BUILD_0_4_3.md).
+
+## Corredor ampliado0.4.4
+
+O comprimento passou de407.25 para2036.25unidades, com recepção, operações, arquivo, lounge e segurança. Passadas usam12poses autorais para deslocamento e12para sprint, ligadas ao deslocamento; NPCs têm oito quadros por ciclo. Braços acompanham mira, recuo e recarga. Cabelo e gravata respondem ao movimento. A vida do protagonista mostra valor numérico e perda recente; barras mínimas acima dos inimigos acompanham o dano real.
+
+Balas percorrem o espaço e acertam no impacto, permitindo sair da trajetória. Clarão curto, estojo com rebote, fumaça e resposta por material substituem a reta luminosa. Vidro, arquivos e monitores quebram e deixam resíduos cosméticos; a bateria mantém explosão com linha de visão. Efeitos reduzidos preservam a informação de combate.
+
+[Entrega e evidências0.4.4](docs/BUILD_0_4_4.md). Metal Slug orienta expressividade e detalhe; o nível de acabamento e diversão ainda exige comparação jogável humana.
+
+## Correção da locomoção0.4.5
+
+A corrida liga quadril, tronco, cabeça e ombros num ciclo de corpo inteiro. Pernas mantêm comprimento fixo, o retorno dos pés evita inversão dos joelhos e as emendas de calça têm silhueta contínua. Passadas mais longas reduzem a cadência excessiva;48amostras por ciclo suavizam a apresentação na escala do corredor. A recarga em movimento e a mira acompanham os ombros.
+
+[Relatório da revisão](docs/BUILD_0_4_5.md). Prévias históricas em `reports/locomotion-fix/`; esta animação também foi rejeitada pelo usuário.
+
+## Revisão da corrida0.4.6
+
+Após o estudo de Metal Slug, Mega Man X, Symphony of the Night e Dead Cells, a corrida usa uma anatomia comum para pernas, cintura, peito e ombros. O braço livre acompanha a passada e a arma fica baixa, conforme a escolha do usuário. Ao disparar, a arma sobe imediatamente e a bala parte do cano correspondente. Comprimentos das pernas foram ajustados à folha; cabelo e gravata acompanham o mesmo corpo.
+
+[Estudo e diagnóstico](docs/LOCOMOTION_STUDY.md). [Entrega e validação](docs/BUILD_0_4_6.md). Prévias desta revisão em `reports/locomotion-046/`. As revisões anteriores ficam preservadas para comparação; testes não substituem a avaliação jogável do movimento.
+
+## Corrida funcional0.4.7
+
+A nova base `references/ruptura_corrida_v01/` fornece os oito quadros de corpo inteiro usados pelo jogador em movimento. A cadência normal segue80ms por quadro; o sprint acelera o mesmo ciclo com a distância. A mira e a recarga articulam o braço a partir do ombro de cada pose e compartilham a ponta física do cano. A origem comum mantém as fases de voo e a normalização Nearest aproxima a altura das poses paradas. Movimento, colisões, dano e munição permanecem.
+
+[Implementação e verificação](docs/BUILD_0_4_7.md). Prévias atuais: `reports/locomotion-047/`. A base tem limitações conhecidas de recorte/segmentação e forma da arma, registradas no próprio LEIA-ME e no relatório; a integração funcional não constitui aceite artístico final.
+
+## Corrida30FPS /0.4.8
+
+A base atual é `references/run-30fps/`, com30quadros. O usuário confirmou30FPS: um ciclo por segundo a150unidades/s, acelerando proporcionalmente no sprint. A importação recupera cada figura do atlas inteiro, corrigindo o recorte irregular que cortava pernas e incluía botas vizinhas. Corpo, cabelo e roupa permanecem no mesmo quadro, e a mira/recarga compartilham os marcadores físicos da arma.
+
+[Implementação e verificação](docs/BUILD_0_4_8.md). Evidências desta revisão em `reports/locomotion-048/`. A0.4.7 permanece arquivada.

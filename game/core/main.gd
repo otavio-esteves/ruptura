@@ -37,7 +37,11 @@ var binding_button: Button
 var checkpoint_recovery_required: bool = false
 var binding_buttons: Dictionary = {}
 var camera: Camera2D
+# Fixtures gráficas desabilitam esta política para continuar capturando sem foco.
+var pause_on_focus_loss: bool = true
 var _trauma: float = 0.0
+var _corridor_camera_y: float = 575.0
+var _corridor_look: float = 0.0
 var _transition_label: Label
 var _transition_time: float = 0.0
 const BINDING_NAMES: Dictionary = {"move_left": "Esquerda", "move_right": "Direita", "jump": "Saltar", "dodge": "Esquiva", "reload": "Recarregar", "interact": "Interagir", "sprint": "Correr", "crouch": "Agachar"}
@@ -133,7 +137,7 @@ func _build_menu() -> void:
 	_button(menu_column, "Opções e controles", _open_options)
 	_button(menu_column, "Sair", func() -> void: get_tree().quit())
 	var note := Label.new()
-	note.text = "Corredor de abertura · 0.4.3\nCinzas · 3 setores e Chacal"
+	note.text = "Corredor · 5 trechos · 0.4.4\nCinzas · 3 setores e Chacal"
 	note.add_theme_font_size_override("font_size", 11)
 	menu_column.add_child(note)
 	options_column = OPTIONS.new()
@@ -204,7 +208,10 @@ func _build_world() -> void:
 	camera = Camera2D.new()
 	camera.position = Vector2(0, -100)
 	camera.zoom = Vector2(16.0 / 3.0, 16.0 / 3.0) if mission_mode == "corridor" else Vector2(2, 2)
-	if mission_mode == "corridor": camera.position.y = -45
+	if mission_mode == "corridor":
+		_corridor_camera_y = 575.0
+		_corridor_look = 0.0
+		camera.position.y = -45
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 7.0
 	var bounds: Rect2 = arena.world_bounds
@@ -218,6 +225,7 @@ func _build_world() -> void:
 	director.checkpoint_reached.connect(_checkpoint_reached)
 	if mission_mode == "corridor":
 		director.archive_requested.connect(func() -> void: call_deferred("_continue_mission"))
+		director.encounter_changed.connect(_corridor_encounter_changed)
 	if mission_mode == "cinzas":
 		director.setup(player, checkpoint, sound_bank, settings.assisted, arena)
 		director.sector_requested.connect(func() -> void: call_deferred("_rebuild"))
@@ -229,7 +237,8 @@ func _build_world() -> void:
 		hud = HUD.new()
 		add_child(hud)
 		hud.retry_requested.connect(_retry)
-	hud.context_label = "Recepção / início" if mission_mode == "corridor" else "Laboratório de combate"
+	hud.context_label = "Corredor · cinco controles de acesso" if mission_mode == "corridor" else "Laboratório de combate"
+	hud.is_corridor = mission_mode == "corridor"
 	hud.attach(player, director, mission_mode == "cinzas")
 	overlay.player = player
 	_sector_banner()
@@ -404,7 +413,7 @@ func _close_options() -> void:
 	play_button.grab_focus()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(player):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and pause_on_focus_loss and is_instance_valid(player):
 		if is_instance_valid(overlay) and overlay.collecting: overlay.cancel_capture("janela perdeu foco")
 		_set_paused(true)
 
@@ -412,6 +421,11 @@ func _process(delta: float) -> void:
 	_trauma = maxf(0.0, _trauma - delta * 3.5)
 	if is_instance_valid(camera):
 		var shake: float = _trauma * 2.0 if settings.screen_shake and not settings.reduced_effects else 0.0
+		if mission_mode == "corridor" and is_instance_valid(player):
+			var response: float = 1.0 - exp(-delta * 8.0)
+			_corridor_look = lerpf(_corridor_look, player.aim_direction.x * 34.0, response)
+			_corridor_camera_y = lerpf(_corridor_camera_y, minf(575.0, player.position.y + 18.0), response)
+			camera.position = Vector2(_corridor_look, _corridor_camera_y - player.position.y)
 		camera.offset = Vector2(roundf(sin(Time.get_ticks_msec() * 0.07) * shake), roundf(cos(Time.get_ticks_msec() * 0.09) * shake))
 	if _transition_time > 0.0:
 		_transition_time -= delta
@@ -441,6 +455,8 @@ func _restore_bindings() -> void:
 
 func _apply_live_settings() -> void:
 	if is_instance_valid(sound_bank): sound_bank.volume = settings.volume
+	if is_instance_valid(arena) and arena.get("reduced_effects") is bool:
+		arena.set("reduced_effects", settings.reduced_effects)
 	if is_instance_valid(player):
 		player.aim_assist_enabled = settings.aim_assist
 		player.independent_aim = settings.independent_aim
@@ -448,6 +464,8 @@ func _apply_live_settings() -> void:
 		player.reduced_effects = settings.reduced_effects
 	if is_instance_valid(player) and is_instance_valid(player.weapon_controller):
 		player.weapon_controller.reduced_effects = settings.reduced_effects
+	for enemy: Node in get_tree().get_nodes_in_group("enemies"):
+		if typeof(enemy.get("reduced_effects")) == TYPE_BOOL: enemy.set("reduced_effects", settings.reduced_effects)
 	for prop: Node in get_tree().get_nodes_in_group("destructibles"):
 		prop.reduced_effects = settings.reduced_effects
 
@@ -489,11 +507,17 @@ func _open_laboratory() -> void:
 	_rebuild()
 
 func _sector_banner() -> void:
+	_show_banner("RECEPÇÃO / INÍCIO" if mission_mode == "corridor" else (director.sector_title if mission_mode == "cinzas" else "LABORATÓRIO DE COMBATE"))
+
+func _corridor_encounter_changed(index: int, title: String) -> void:
+	_show_banner("%02d / %s" % [index + 1, title])
+
+func _show_banner(title: String) -> void:
 	if is_instance_valid(_transition_label): _transition_label.queue_free()
 	_transition_label = Label.new()
-	_transition_label.text = "RECEPÇÃO / INÍCIO" if mission_mode == "corridor" else (director.sector_title if mission_mode == "cinzas" else "LABORATÓRIO DE COMBATE")
+	_transition_label.text = title
 	_transition_label.position = Vector2(30, 94)
 	_transition_label.add_theme_font_size_override("font_size", 26)
 	_transition_label.add_theme_color_override("font_color", Color("d8c69d"))
 	hud.add_child(_transition_label)
-	_transition_time = 3.5
+	_transition_time = 2.2

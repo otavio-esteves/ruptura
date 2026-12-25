@@ -6,6 +6,7 @@ const DURATION: float = 13.3
 var player: CharacterBody2D
 var caption: Label
 var camera: Camera2D
+var capture_from: int = 0
 
 class Backdrop extends Node2D:
 	var texture: Texture2D = preload("res://assets/art/reference/office-corridor.png")
@@ -16,7 +17,11 @@ class Backdrop extends Node2D:
 			var x: float = index * panel_size.x - 500
 			draw_texture_rect(texture, Rect2(Vector2(x, 30.5), panel_size), false)
 
-func _initialize() -> void: call_deferred("run")
+func _initialize() -> void:
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--capture-from="):
+			capture_from = maxi(0, int(argument.get_slice("=", 1)))
+	call_deferred("run")
 func run() -> void:
 	if DisplayServer.get_name() == "headless":
 		push_error("A captura de movimento requer renderização gráfica.")
@@ -33,9 +38,10 @@ func run() -> void:
 	Engine.max_fps = 60
 	DirAccess.make_dir_recursive_absolute(OUTPUT)
 	var output_directory := DirAccess.open(OUTPUT)
-	for filename: String in output_directory.get_files():
-		if filename.length() == 13 and filename.begins_with("frame_") and filename.ends_with(".png") and filename.substr(6, 3).is_valid_int():
-			output_directory.remove(filename)
+	if capture_from == 0:
+		for filename: String in output_directory.get_files():
+			if filename.length() == 13 and filename.begins_with("frame_") and filename.ends_with(".png") and filename.substr(6, 3).is_valid_int():
+				output_directory.remove(filename)
 	load("res://game/core/input_setup.gd").install()
 	for action: String in ["move_left", "move_right", "jump", "crouch", "dodge", "sprint", "aim_left", "aim_right", "aim_up", "aim_down", "move_aim_left", "move_aim_right", "move_aim_up", "move_aim_down", "fire", "reload"]:
 		InputMap.action_erase_events(action)
@@ -90,11 +96,13 @@ func run() -> void:
 		_update_actions(elapsed)
 		camera.position = Vector2(roundf(player.position.x), roundf(player.position.y - 45.0))
 		await RenderingServer.frame_post_draw
-		if viewport.get_texture().get_image().save_png(OUTPUT + "frame_%03d.png" % frame_index) != OK:
+		if frame_index >= capture_from and viewport.get_texture().get_image().save_png(OUTPUT + "frame_%03d.png" % frame_index) != OK:
 			push_error("Falha salvando quadro de movimento %d" % frame_index)
 			quit(1)
 			return
 	for action: String in ["move_left", "move_right", "jump", "crouch", "dodge", "sprint", "fire", "reload"]: Input.action_release(action)
+	for frame_index: int in range(frame_count):
+		assert(FileAccess.file_exists(OUTPUT + "frame_%03d.png" % frame_index), "Capture has missing frames")
 	print("MOVEMENT_FRAMES=", frame_count, " FPS=", FPS, " SIMULATED_SECONDS=", float(frame_count) / FPS, " PATH=", ProjectSettings.globalize_path(OUTPUT))
 	quit()
 
@@ -126,4 +134,4 @@ func _update_actions(time: float) -> void:
 	elif time >= 4.0: text = "CORRIDA"
 	elif time >= 3.0: text = "ESQUERDO / MIRA PELO MOVIMENTO"
 	elif time >= 1.0: text = "PASSADA / PÉ DE APOIO"
-	caption.text = "RUPTURA 0.4.3 · " + text
+	caption.text = "RUPTURA 0.4.4 · " + text

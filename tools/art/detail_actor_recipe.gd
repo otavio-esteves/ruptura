@@ -1,6 +1,8 @@
 extends RefCounted
 ## Original high-density pixel recipes. Coordinates are authoring pixels (2 per world unit).
 ## Every frame is drawn independently from articulated poses, never upscaled from a small atlas.
+const NativePose = preload("res://game/visuals/native_actor_pose.gd")
+var _hair_image: Image
 var _image: Image
 var _origin: Vector2i
 var _colors: Dictionary
@@ -53,6 +55,15 @@ static func draw_body(image: Image, kind: String, frame: int) -> void:
 	recipe._colors = palette(kind)
 	recipe._actor(kind, frame)
 
+static func draw_body_layers(image: Image, hair: Image, kind: String, frame: int) -> void:
+	var recipe := new()
+	recipe._image = image
+	# Death rotates a complete head in a temporary image and needs no secondary rig.
+	if not frame in [27, 28]: recipe._hair_image = hair
+	recipe._origin = Vector2i(48, 88) if kind.begins_with("chacal") else Vector2i(32, 72)
+	recipe._colors = palette(kind)
+	recipe._actor(kind, frame)
+
 static func draw_weapon(image: Image, weapon: String) -> void:
 	var recipe := new()
 	recipe._image = image
@@ -66,75 +77,22 @@ func _actor(kind: String, frame: int) -> void:
 	if frame in [27, 28]:
 		_dead(kind, frame == 28)
 		return
-	var stride: int = frame - 4 if frame >= 4 and frame <= 11 else -1
-	var crouched: bool = frame >= 12 and frame <= 16
-	var dodge: bool = frame >= 22 and frame <= 25
-	var hip: Vector2 = Vector2(0, -23 if not large else -29)
-	var lean: int = 0
-	var bob: int = -1 if frame in [2, 3] else 0
-	var front := Vector2(6, 0)
-	var rear := Vector2(-7, 0)
-	var front_knee: float = 2.0
-	var rear_knee: float = -3.0
-	if stride >= 0:
-		bob = -2 if stride in [1, 2, 5, 6] else 0
-		lean = 6 if stride in [1, 2, 5, 6] else 5
-		front = Vector2(STRIDE_X[stride], STRIDE_Y[stride])
-		rear = Vector2(STRIDE_X[(stride + 4) % 8], STRIDE_Y[(stride + 4) % 8])
-		front_knee = KNEE_X[stride]
-		rear_knee = KNEE_X[(stride + 4) % 8] - 2
-	if hero and (frame < 4 or frame >= 29):
-		# A forward, spring-loaded stance: bent knees and lowered center of mass.
-		lean = 2
-		bob += 2
-		front = Vector2(10, 0); rear = Vector2(-10, 0)
-		front_knee = 7; rear_knee = -6
-	if hero and frame == 30:
-		lean += 1
-		bob += 1
-	if crouched:
-		hip.y = -12 if not large else -18
-		lean = 5
-		front = Vector2(12, 0); rear = Vector2(-11, 0)
-		front_knee = 13; rear_knee = -6
-		if frame >= 13:
-			var crawl: int = (frame - 13) * 2
-			front.x = STRIDE_X[crawl]; rear.x = STRIDE_X[(crawl + 4) % 8]
-			front_knee = front.x * 0.5 + 5; rear_knee = rear.x * 0.5 - 2
-	if frame in [17, 18, 19]:
-		match frame:
-			17: front = Vector2(11, -12); rear = Vector2(-11, -5); front_knee = 10; rear_knee = -9
-			18: front = Vector2(9, -5); rear = Vector2(-10, -10); front_knee = 11; rear_knee = -9
-			19: front = Vector2(5, 0); rear = Vector2(-7, -8); front_knee = 3; rear_knee = -8
-		lean = 3 if frame != 19 else 0
-	if frame in [20, 21]:
-		bob = 5 if frame == 20 else 2
-		front.x = 11; rear.x = -10
-		front_knee = 8; rear_knee = -7
-		lean = 2
-	if dodge:
-		var rise: int = 10 if frame == 25 else 0
-		hip.y = (-22 if large else -12) - rise * 0.5
-		lean = 18 if frame in [23, 24] else (10 if frame == 22 else 5)
-		front = Vector2(18, 0); rear = Vector2(-15, -4)
-		front_knee = 9; rear_knee = -14
-	if frame == 26:
-		lean = -5; bob = 2
-	if large:
-		front.x *= 1.3; rear.x *= 1.3
-		front_knee *= 1.3; rear_knee *= 1.3
-	hip += Vector2(lean * 0.35, bob)
-	var torso_top: float = hip.y - (26.0 if large else 22.0)
-	if crouched: torso_top = hip.y - (20.0 if large else 14.0)
-	elif dodge: torso_top = hip.y - (24.0 if large else 18.0)
-	var head_at: Vector2 = Vector2(lean + (1 if hero else 0), torso_top - (18 if not large else 20))
-	if dodge and frame in [23, 24]: head_at.x = lean - (2 if not large else 0)
+	var joints: Dictionary = NativePose.describe(kind, frame)
+	var stride: int = int(joints.stride)
+	var hip: Vector2 = joints.hip
+	var lean: float = float(joints.lean)
+	var front: Vector2 = joints.front
+	var rear: Vector2 = joints.rear
+	var front_knee: float = float(joints.front_knee)
+	var rear_knee: float = float(joints.rear_knee)
+	var torso_top: float = float(joints.torso_top)
+	var head_at: Vector2 = joints.head
 	_leg(hip + Vector2(-4 if not large else -7, 0), rear, rear_knee, false, kind)
-	# Far arm is a bent silhouette behind the coat, with a visible cuff at the elbow.
-	var far_shoulder := Vector2(lean - (9 if not large else 15), torso_top + 5)
-	_limb(far_shoulder, far_shoulder + Vector2(-3, 11), 7 if not large else 10, "ink")
-	_limb(far_shoulder + Vector2(0, 1), far_shoulder + Vector2(-3, 9), 4 if not large else 7, "shadow")
+	# Both NPC arms belong to the runtime rig; no third arm baked into the coat.
 	if hero:
+		var far_shoulder := Vector2(lean - 9, torso_top + 5)
+		_limb(far_shoulder, far_shoulder + Vector2(-3, 11), 7, "ink")
+		_limb(far_shoulder + Vector2(0, 1), far_shoulder + Vector2(-3, 9), 4, "shadow")
 		_r(far_shoulder + Vector2(-4, 9), Vector2(4, 2), "shirt_shadow")
 	_leg(hip + Vector2(4 if not large else 7, 0), front, front_knee, true, kind)
 	_torso_top = torso_top
@@ -170,12 +128,24 @@ func _leg(hip: Vector2, foot: Vector2, knee_x: float, front: bool, kind: String)
 		elif kind != "scout":
 			_poly([knee + Vector2(-4, -4), knee + Vector2(4, -4), knee + Vector2(5, 2), knee + Vector2(-3, 3)], "shadow")
 			_line(knee + Vector2(-3, -4), knee + Vector2(3, -4), "edge")
-	_poly([foot + Vector2(-5, -7), foot + Vector2(3, -7), foot + Vector2(5, -5), foot + Vector2(9, -4), foot + Vector2(10, -1), foot + Vector2(7, 0), foot + Vector2(-5, 0)], "ink")
-	_poly([foot + Vector2(-3, -6), foot + Vector2(2, -6), foot + Vector2(4, -4), foot + Vector2(7, -3), foot + Vector2(8, -2), foot + Vector2(-3, -2)], "boot")
-	_line(foot + Vector2(-2, -6), foot + Vector2(1, -5), "boot_edge")
-	_line(foot + Vector2(3, -4), foot + Vector2(7, -3), "boot_edge")
-	_line(foot + Vector2(-3, -1), foot + Vector2(7, -1), "sole")
-	_r(foot + Vector2(-5, -1), Vector2(2, 1), "deep")
+	_poly([_boot_point(foot, Vector2(-5, -7)), _boot_point(foot, Vector2(3, -7)), _boot_point(foot, Vector2(5, -5)), _boot_point(foot, Vector2(9, -4)), _boot_point(foot, Vector2(10, -1)), _boot_point(foot, Vector2(7, 0)), _boot_point(foot, Vector2(-5, 0))], "ink")
+	_poly([_boot_point(foot, Vector2(-3, -6)), _boot_point(foot, Vector2(2, -6)), _boot_point(foot, Vector2(4, -4)), _boot_point(foot, Vector2(7, -3)), _boot_point(foot, Vector2(8, -2)), _boot_point(foot, Vector2(-3, -2))], "boot")
+	_line(_boot_point(foot, Vector2(-2, -6)), _boot_point(foot, Vector2(1, -5)), "boot_edge")
+	_line(_boot_point(foot, Vector2(3, -4)), _boot_point(foot, Vector2(7, -3)), "boot_edge")
+	_line(_boot_point(foot, Vector2(-3, -1)), _boot_point(foot, Vector2(7, -1)), "sole")
+	_r(_boot_point(foot, Vector2(-5, -1)), Vector2(2, 1), "deep")
+
+func _boot_point(foot: Vector2, offset: Vector2) -> Vector2:
+	var angle: float = 0.0
+	if foot.y < -1.0:
+		angle = clampf(-foot.x * 0.022, -0.45, 0.42)
+	elif foot.x < -6.0:
+		# Heel lifts at toe-off; toe remains on the ground.
+		return foot + Vector2(offset.x, offset.y - (9.0 - offset.x) * 0.12)
+	elif foot.x > 7.0:
+		# Heel-first contact, before the sole settles under the body.
+		return foot + Vector2(offset.x, offset.y - (offset.x + 5.0) * 0.08)
+	return foot + offset.rotated(angle)
 
 func _suit(at: Vector2, hip_y: float, stride: int, frame: int) -> void:
 	var h: float = hip_y - at.y
@@ -269,6 +239,8 @@ func _head(at: Vector2, kind: String, frame: int = 0) -> void:
 	_r(at + Vector2(5, 15), Vector2(2, 1), "skin_light")
 	_poly([at + Vector2(-6, 8), at + Vector2(-3, 7), at + Vector2(-2, 11), at + Vector2(-5, 12), at + Vector2(-7, 10)], "skin_shade")
 	_r(at + Vector2(-5, 8), Vector2(2, 3), "skin")
+	var face_image: Image = _image
+	if _hair_image != null: _image = _hair_image
 	if hero:
 		_poly([at + Vector2(-9, 14), at + Vector2(-12, 9), at + Vector2(-11, 6), at + Vector2(-14, 4), at + Vector2(-11, 1), at + Vector2(-12, -1), at + Vector2(-7, -2), at + Vector2(-8, -4), at + Vector2(-3, -3), at + Vector2(0, -5), at + Vector2(3, -3), at + Vector2(7, -4), at + Vector2(9, -2), at + Vector2(13, -1), at + Vector2(12, 2), at + Vector2(14, 4), at + Vector2(11, 7), at + Vector2(8, 7), at + Vector2(7, 4), at + Vector2(4, 6), at + Vector2(1, 5), at + Vector2(-1, 8), at + Vector2(-3, 8), at + Vector2(-3, 12), at + Vector2(-5, 11), at + Vector2(-6, 16)], "ink")
 		_poly([at + Vector2(-9, 11), at + Vector2(-10, 6), at + Vector2(-11, 4), at + Vector2(-8, 2), at + Vector2(-9, 0), at + Vector2(-4, -1), at + Vector2(-3, -2), at + Vector2(0, -3), at + Vector2(3, -1), at + Vector2(7, -2), at + Vector2(9, 0), at + Vector2(11, 1), at + Vector2(10, 3), at + Vector2(11, 4), at + Vector2(9, 5), at + Vector2(6, 2), at + Vector2(3, 4), at + Vector2(0, 3), at + Vector2(-3, 6), at + Vector2(-5, 6), at + Vector2(-5, 9), at + Vector2(-7, 13)], "hair")
@@ -278,10 +250,15 @@ func _head(at: Vector2, kind: String, frame: int = 0) -> void:
 		_line(at + Vector2(0, -2), at + Vector2(3, 0), "hair_light")
 		_r(at + Vector2(7, 0), Vector2(2, 1), "hair_light")
 		_r(at + Vector2(-9, 6), Vector2(1, 3), "hair_mid")
+		_image = face_image
 		# Worn cheek, determined brow and a quiet jawline, not a painted-on smile.
 		_line(at + Vector2(5, 6), at + Vector2(9, 7), "ink")
 		_r(at + Vector2(2, 11), Vector2(1, 2), "skin_dark")
 	elif kind == "recruit":
+		# Only the nape locks flex; the helmet remains rigid on the skull.
+		_poly([at + Vector2(-8, 4), at + Vector2(-10, 6), at + Vector2(-10, 11), at + Vector2(-8, 14), at + Vector2(-7, 11), at + Vector2(-5, 12), at + Vector2(-5, 5)], "hair")
+		_poly([at + Vector2(-9, 6), at + Vector2(-8, 9), at + Vector2(-7, 11), at + Vector2(-6, 6)], "hair_mid")
+		_image = face_image
 		_poly([at + Vector2(-10, 3), at + Vector2(-8, -2), at + Vector2(-4, -4), at + Vector2(6, -4), at + Vector2(10, -1), at + Vector2(11, 3), at + Vector2(15, 4), at + Vector2(15, 6), at + Vector2(-11, 6)], "ink")
 		_poly([at + Vector2(-8, 2), at + Vector2(-6, -1), at + Vector2(-2, -2), at + Vector2(5, -2), at + Vector2(8, 0), at + Vector2(9, 3), at + Vector2(-8, 3)], "cloth")
 		_line(at + Vector2(-5, -1), at + Vector2(5, -1), "edge")
@@ -294,6 +271,7 @@ func _head(at: Vector2, kind: String, frame: int = 0) -> void:
 		_poly([at + Vector2(-8, 5), at + Vector2(-7, 1), at + Vector2(-3, -1), at + Vector2(3, -1), at + Vector2(7, 1), at + Vector2(8, 3), at + Vector2(4, 1), at + Vector2(0, 2), at + Vector2(-3, 1), at + Vector2(-5, 6)], "hair")
 		_line(at + Vector2(-5, 0), at + Vector2(1, -1), "hair_light")
 		_r(at + Vector2(-9, 6), Vector2(2, 4), "hair_mid")
+		_image = face_image
 		_r(at + Vector2(2, 13), Vector2(2, 1), "skin_shade")
 	else:
 		# Mara's swept hair and short side locks distinguish her from the guards.
@@ -301,9 +279,11 @@ func _head(at: Vector2, kind: String, frame: int = 0) -> void:
 		_poly([at + Vector2(-9, 5), at + Vector2(-7, 0), at + Vector2(-4, -2), at + Vector2(5, -2), at + Vector2(8, 0), at + Vector2(8, 2), at + Vector2(5, 3), at + Vector2(1, 0), at + Vector2(-3, 2), at + Vector2(-6, 1), at + Vector2(-7, 8)], "hair")
 		_line(at + Vector2(-5, -1), at + Vector2(5, -1), "hair_mid", 2)
 		_r(at + Vector2(-7, 9), Vector2(2, 5), "hair_mid")
+		_image = face_image
 		_r(at + Vector2(-5, 13), Vector2(2, 2), "accent")
 		_line(at + Vector2(5, 6), at + Vector2(9, 7), "ink")
 		_r(at + Vector2(4, 14), Vector2(3, 1), "skin_shade")
+	_image = face_image
 	if frame == 26:
 		_r(at + Vector2(6, 8), Vector2(3, 1), "ink")
 

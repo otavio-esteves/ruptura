@@ -3,6 +3,7 @@ extends CharacterBody2D
 signal died
 signal damaged(amount: float)
 const ReferenceHero = preload("res://game/visuals/reference_hero.gd")
+const ReferenceRun = preload("res://game/visuals/reference_run.gd")
 const PixelActor = preload("res://game/visuals/pixel_actor.gd")
 const HEALTH = preload("res://game/combat/health_component.gd")
 
@@ -32,12 +33,14 @@ var aim_assist_enabled: bool = false
 var independent_aim: bool = false
 var reduced_effects: bool = false
 var recoil_remaining: float = 0.0
+var _animation_time: float = 0.0
 var _walk_cycle: float = 0.0
 var _idle_cycle: float = 0.0
 var _land_remaining: float = 0.0
 var _visual_speed: float = 0.0
 var _death_time: float = 0.0
 var _hurt_flash: float = 0.0
+var _fire_pose_remaining: float = 0.0
 var _knockback: Vector2 = Vector2.ZERO
 var _hurt_control_remaining: float = 0.0
 
@@ -93,11 +96,19 @@ func _notification(what: int) -> void:
 		_has_focus = true
 
 
+
+func prepare_fire_pose() -> void:
+	_fire_pose_remaining = 0.28
+	queue_redraw()
+
 func _physics_process(delta: float) -> void:
 	if not _has_focus:
 		return
+	_fire_pose_remaining = maxf(0.0,_fire_pose_remaining-delta)
+	_animation_time += delta
 	_hurt_flash = maxf(0.0, _hurt_flash - delta)
 	recoil_remaining = maxf(0.0, recoil_remaining - delta)
+	var was_visually_moving: bool = _visual_speed > 8.0
 	var previous_position: Vector2 = global_position
 	var grounded_before: bool = is_on_floor()
 	_idle_cycle = fposmod(_idle_cycle + delta * 0.6, 1.0)
@@ -164,7 +175,10 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		if not grounded_before: _land_remaining = 0.10
 		elif absf(displacement) > 0.01 and not is_dodging:
-			_walk_cycle = fposmod(_walk_cycle + displacement * _facing / (40.0 if Input.is_action_pressed("sprint") else 32.0), 1.0)
+			if not was_visually_moving and not is_crouching:
+				_walk_cycle = 0.0 # Start a fresh contact pose; no stale airborne leg on restart.
+			else:
+				_walk_cycle = fposmod(_walk_cycle + displacement * _facing / _stride_length(), 1.0)
 	queue_redraw()
 
 func receive_damage(amount: float, impulse: Vector2, _source: Node = null) -> bool:
@@ -203,9 +217,7 @@ func _update_aim() -> void:
 		# A origem do cano acompanha o braço importado e muda de lado com o corpo.
 		var horizontal: float = get_global_mouse_position().x - global_position.x
 		if absf(horizontal) > 2.0: _facing = signf(horizontal)
-		var mouse_delta: Vector2 = get_global_mouse_position() - (global_position + _shoulder())
-		if mouse_delta.length_squared() > 4.0:
-			aim_direction = mouse_delta.normalized()
+		aim_direction = ReferenceHero.aim_at(_animation_pose(), get_global_mouse_position() - global_position)
 	if absf(aim_direction.x) > 0.10:
 		_facing = signf(aim_direction.x)
 
@@ -277,6 +289,7 @@ func reset_to(spawn: Vector2) -> void:
 	_hurt_flash = 0.0
 	recoil_remaining = 0.0
 	_walk_cycle = 0.0
+	_fire_pose_remaining = 0.0
 	_land_remaining = 0.0
 	_visual_speed = 0.0
 	_death_time = 0.0
@@ -297,6 +310,9 @@ func get_fire_origin() -> Vector2:
 
 func get_muzzle_distance() -> float:
 	return float(ReferenceHero.weapon_geometry(_animation_pose()).length)
+
+func _stride_length() -> float:
+	return 28.0 if is_crouching else ReferenceRun.STRIDE
 
 func _animation_pose() -> Dictionary:
 	var state: String = "idle"
@@ -335,7 +351,10 @@ func _animation_pose() -> Dictionary:
 	return {"kind": "spectre", "state": state, "cycle": cycle, "facing": _facing, "aim": aim_direction,
 		"recoil": recoil_remaining / 0.08, "phase": 1, "weapon": weapon,
 		"flash": _hurt_flash > 0.0 and not reduced_effects, "crouch_moving": _visual_speed > 8.0,
-		"action": action, "action_progress": action_progress}
+		"action": action, "action_progress": action_progress,
+		"fire_pose": 1.0 if InputMap.has_action("fire") and Input.is_action_pressed("fire") else clampf(_fire_pose_remaining/0.12,0.0,1.0),
+		"animation_time": _animation_time, "movement_speed": _visual_speed, "velocity": velocity,
+		"sprint": Input.is_action_pressed("sprint"), "grounded": is_on_floor(), "stride_length": _stride_length()}
 
 func _draw() -> void:
 	PixelActor.draw_actor(self, _animation_pose())

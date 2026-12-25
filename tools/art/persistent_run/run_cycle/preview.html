@@ -1,0 +1,26 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ruptura · corrida estrutural</title>
+<style>body{background:#151f2b;color:#e4e8ed;font:16px system-ui;max-width:1100px;margin:24px auto;padding:16px}h1{font-size:24px}section{display:flex;flex-wrap:wrap;gap:16px}canvas{width:512px;max-width:100%;background:#73808d;image-rendering:pixelated}button,input,select{font:inherit;padding:5px;margin:8px}a{color:#8bc2ff}output{font-variant-numeric:tabular-nums}</style>
+<h1>Ruptura · identidade anatômica persistente</h1><p>Direita azul · esquerda laranja. Ambas as vistas compartilham a mesma fase; o espelhamento preserva os nomes anatômicos.</p>
+<button id="play">Pausar</button><button id="prev">← quadro</button><button id="next">quadro →</button>
+<label>Ciclo (s)<input id="duration" type="number" min="0.1" max="3" step="0.01" value="0.84"></label>
+<label><input id="mirror" type="checkbox">Esquerda</label><label><input id="ground" type="checkbox" checked>Chão em movimento</label>
+<label>Poses<select id="samples"><option value="16">16</option><option value="30">30 amostras contínuas</option></select></label>
+<label>Fase<input id="phase" type="range" min="0" max="999" value="0"><output id="status"></output></label>
+<section><canvas id="art" width="512" height="512" aria-label="Protagonista"></canvas><canvas id="debug" width="512" height="512" aria-label="Esqueleto de depuração"></canvas></section>
+<p>A prévia usa a duração escolhida. No jogo, o ciclo avança pela distância real: 63 unidades por ciclo, aproximadamente 0,42 s a 150 unidades/s. As botas permanecem no chão durante o apoio, com a discretização dos sprites.</p>
+<p><a href="output/comparison.png">Comparativo com a fonte</a> · <a href="output/trajectories.png">Trajetórias</a> · <a href="output/run.gif">GIF</a> · <a href="output/skeleton.gif">GIF estrutural</a> · <a href="output/run.png">Spritesheet RGBA</a></p>
+<script>
+const $=id=>document.getElementById(id),ctx=$('art').getContext('2d'),debug=$('debug').getContext('2d');
+let phase=0,playing=true,last=0,joints,manifest,ready=false;
+const sheet=new Image(),smooth=new Image();sheet.src='output/run.png';smooth.src='output/run_30.png';
+async function init(){try{[joints,manifest]=await Promise.all(['output/joints.json','output/manifest.json'].map(p=>fetch(p).then(r=>{if(!r.ok)throw Error(p);return r.json()})));await Promise.all([sheet.decode(),smooth.decode()]);ready=true;}catch(e){$('status').textContent='Abra por HTTP: python3 -m http.server 8000 (na raiz gif). '+e.message;}}
+function mirror(c){if($('mirror').checked){c.translate(512,0);c.scale(-1,1)}}
+function draw(){if(!ready)return;const count=Number($('samples').value),i=Math.floor(phase*count)%count,columns=count===16?4:6;ctx.clearRect(0,0,512,512);ctx.save();mirror(ctx);ctx.imageSmoothingEnabled=false;ctx.drawImage(count===16?sheet:smooth,(i%columns)*128,Math.floor(i/columns)*128,128,128,0,0,512,512);ctx.strokeStyle='#414e5e';ctx.beginPath();ctx.moveTo(0,448);ctx.lineTo(512,448);ctx.stroke();if($('ground').checked){const offset=phase*manifest.stride_pixels*4;for(let x=-480;x<1000;x+=80){ctx.fillStyle='#414e5e';ctx.fillRect(((x-offset)%640+640)%640,450,16,3);}}ctx.restore();
+const p=joints[Math.floor(phase*16)%16];debug.fillStyle='#151f2b';debug.fillRect(0,0,512,512);debug.save();mirror(debug);
+function line(points,color){debug.beginPath();points.forEach((p,i)=>debug[i?'lineTo':'moveTo'](p[0]*4,p[1]*4));debug.strokeStyle=color;debug.lineWidth=3;debug.stroke()}
+line([p.pelvis,p.shoulder,p.head],'#a4acb7');for(const [name,color] of [['left','#f39a45'],['right','#54a8ff']]){const q=p[name];for(const keys of [['hip','knee','ankle','foot'],['shoulder','elbow','hand']]){line(keys.map(k=>q[k]),color);for(const k of keys){debug.fillStyle=color;debug.beginPath();debug.arc(q[k][0]*4,q[k][1]*4,4,0,Math.PI*2);debug.fill()}}}debug.restore();$('status').textContent=`${i+1}/${count} · fase ${phase.toFixed(3)}`;$('phase').value=Math.floor(phase*999);}
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pausar':'Reproduzir'};
+function step(direction){playing=false;$('play').textContent='Reproduzir';const n=Number($('samples').value);phase=((Math.floor(phase*n)+direction+n)%n)/n;draw()}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('phase').oninput=()=>{playing=false;$('play').textContent='Reproduzir';phase=Number($('phase').value)/1000;draw()};
+function tick(t){if(last&&playing&&ready){const d=Math.max(.1,Number($('duration').value)||.84);phase=(phase+(t-last)/1000/d)%1;}last=t;draw();requestAnimationFrame(tick)}init();requestAnimationFrame(tick);
+</script></html>

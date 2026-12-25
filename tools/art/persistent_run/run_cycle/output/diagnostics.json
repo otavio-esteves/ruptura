@@ -1,0 +1,15 @@
+{
+  "dense_samples": 4000,
+  "max_bone_length_error_pixels": 1.7763568394002505e-14,
+  "knee_included_angle_degrees": [
+    31.343674625447182,
+    165.14660308993965
+  ],
+  "max_adjacent_joint_motion_pixels": 14.254496915645229,
+  "last_to_first_max_joint_motion_pixels": 5.205993622647716,
+  "exact_periodic_closure": true,
+  "runtime_stride_world_units": 63.0,
+  "cycle_seconds_at_150": 0.42,
+  "cycle_seconds_at_220": 0.2863636363636364,
+  "preview_seconds": 0.84
+}

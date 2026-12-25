@@ -36,3 +36,10 @@ Valores são hipóteses iniciais para playtest. Explosão, golpes e tiros já t�
 Chacal e progressão de Cinzas estão descritas em [CINZAS](CINZAS.md). A arena do laboratório mantém as regras0.2. A missão tem checkpoints próprios: shotgun_unlocked registra pickup e acompanha os checkpoints posteriores, enquanto uma nova missão começa do zero. Documentos opcionais persistem na mesma tentativa de missão e não concedem recompensa repetida no retry. A conclusão depende somente da prova obrigatória, chefão e transmissor.
 
 A assistência opcional corrige até22% da diferença angular para um alvo visível dentro de7°/360px. Não altera raycasts ou aplica correção ao mouse. Deadzone é configurável entre0,1 e0,35; direção válida permanece ao centralizar. Nenhum dos novos parâmetros foi aprovado por teste físico de gamepad.
+
+
+## Projéteis0.4.4
+
+Pistola/espingarda e recrutas emitem balas físicas compactas com varredura de colisão entre posições consecutivas. Dano ocorre uma única vez no impacto; a bala pode ser evitada durante a viagem. Colisões incluem cobertura que entre no caminho após o disparo. Projéteis hostis removem internamente a camada4 da máscara, mantendo ausência de friendly fire mesmo com emissor configurado com máscara ampla. O aviso do recruta termina no primeiro contato físico e três marcas acima da barra indicam avanço da preparação. A obstrução ombro→cano é conferida antes de emitir. Não aplicar dano instantâneo além do projétil.
+
+O corredor contém cinco confrontos (1/2/2/2/2 guardas) e controles físicos que recolhem após a limpeza. Concedem15de vida e10de munição; recursos opcionais adicionais vêm do percurso e de objetos. A espingarda é recolhida depois do terceiro controle. F5 reinicia a abertura; não há checkpoint persistente novo. Balística vale também para atores existentes porque o controlador de armas é compartilhado.
